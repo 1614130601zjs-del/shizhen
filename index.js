@@ -7076,7 +7076,11 @@ function qlPresetBorrowText(){
  const rows=qlListPresetPrompts();if(!rows)return '';
  const ctx=getContext();
  const sub=typeof ctx?.substituteParams==='function'?ctx.substituteParams:(x=>x);
- return rows.filter(r=>ids.includes(r.id)).map(r=>{try{return String(sub(r.content)||'').trim();}catch{return r.content.trim();}}).filter(Boolean).join('\n\n');
+ // 世界书条目早就有 QL_LLM_TAG_WI_AUTO_SKIP 这层过滤（跳过"彩蛋/主体/输出格式"这类跟单图转换
+ // 无关、甚至会把 image###/张数口令带进来的条目），但"从当前预设借用条目"这条路一直没接这层
+ // 过滤——如果手滑勾了个名字撞上这个正则的预设条目（比如那个"主体"），内容会原样塞进去，这正是
+ // "偶发正文+tag词混出"最大的嫌疑来源。这里补上同一层过滤，按条目名字（r.name）判断。
+ return rows.filter(r=>ids.includes(r.id)&&!QL_LLM_TAG_WI_AUTO_SKIP.test(r.name)).map(r=>{try{return String(sub(r.content)||'').trim();}catch{return r.content.trim();}}).filter(Boolean).join('\n\n');
 }
 function qlRenderPresetPicker(){
  const box=document.querySelector('#ql-llm-tag-preset-entries'),statusEl=document.querySelector('#ql-llm-tag-preset-status');
@@ -7087,7 +7091,8 @@ function qlRenderPresetPicker(){
  const ids=Array.isArray(cfg().llmTagPresetIds)?cfg().llmTagPresetIds:[];
  box.innerHTML=rows.map(r=>{
   const preview=r.content.replace(/\s+/g,' ').slice(0,40)+(r.content.length>40?'…':'');
-  return '<label class="ql-check ql-wi-entry"><input type="checkbox" class="ql-llm-tag-preset-cb" data-id="'+esc(r.id)+'" '+(ids.includes(r.id)?'checked':'')+'> '+esc(r.name)+(r.enabled?'':'（预设里当前关闭）')+' <span class="ql-muted">'+esc(preview)+'</span></label>';
+  const autoSkipped=QL_LLM_TAG_WI_AUTO_SKIP.test(r.name);
+  return '<label class="ql-check ql-wi-entry"><input type="checkbox" class="ql-llm-tag-preset-cb" data-id="'+esc(r.id)+'" '+(ids.includes(r.id)?'checked':'')+(autoSkipped?' disabled':'')+'> '+esc(r.name)+(r.enabled?'':'（预设里当前关闭）')+(autoSkipped?' <span class="ql-muted">（名字像"彩蛋/主体/输出格式"这类条目，自动跳过，不会借用）</span>':'')+' <span class="ql-muted">'+esc(preview)+'</span></label>';
  }).join('');
  if(statusEl)statusEl.textContent='共 '+rows.length+' 条带文字的预设条目。勾选的会拼在转换提示词最前面；记得点下面的「保存中文转Tag设置」。';
 }
