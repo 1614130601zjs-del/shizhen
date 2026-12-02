@@ -1832,6 +1832,11 @@ html:has(> #ql-overlay:not([hidden])){overflow:hidden}
 #shizhen-panel .ql-viewfinder-card>p.ql-muted{margin:8px 0 10px;}
 #shizhen-panel .ql-viewfinder-layout{display:block;min-width:0;}
 #shizhen-panel .ql-viewfinder-card .ql-image-stage{width:100%;box-sizing:border-box;min-height:150px;max-height:42dvh;}
+#shizhen-panel .ql-vibe-strength-control{margin:12px 0 2px;padding:10px 12px;border:1px solid var(--SmartThemeBorderColor);border-radius:10px;background:rgba(127,127,127,.045)}
+#shizhen-panel .ql-vibe-strength-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+#shizhen-panel .ql-vibe-strength-heading label{margin:0;font-weight:650}
+#shizhen-panel #ql-viewfinder-vibe-strength{display:block;width:100%;margin:4px 0 2px;accent-color:var(--ql-accent,var(--SmartThemeQuoteColor))}
+#shizhen-panel .ql-vibe-strength-control p{margin:5px 0 0;font-size:12px}
 #shizhen-panel #ql-result img{max-width:100%;max-height:40dvh;object-fit:contain;}
 dialog.ql-viewfinder-lightbox{
  box-sizing:border-box;position:fixed;margin:auto;padding:42px 12px 12px;
