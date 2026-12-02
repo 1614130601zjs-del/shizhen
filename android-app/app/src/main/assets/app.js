@@ -1304,7 +1304,7 @@ function syncGenerationConfigControls(){
   :(!activeCombo&&Number.isFinite(Number(library.activeVibeStrength))?Number(library.activeVibeStrength):fallback);
  if(strengthInput)strengthInput.value=String(Math.max(0,Math.min(1,current)));
  if(strengthOut)strengthOut.textContent=Number(current).toFixed(2);
- const strengthWrap=$('#ql-active-vibe-strength-wrap');if(strengthWrap)strengthWrap.hidden=activeVibeIndex<0||!entries.length;
+ const strengthWrap=$('#ql-active-vibe-strength-wrap');if(strengthWrap)strengthWrap.hidden=false;
 }
 function saveGenerationSelection(){
  if(!native?.saveLibrary)return;
