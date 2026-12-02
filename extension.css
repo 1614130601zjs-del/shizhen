@@ -7242,3 +7242,11 @@ html[data-ql-style="comic"] dialog[data-ql-download-sheet] .ql-download-modal-cl
 /* Vibe 池多选建组：勾选框贴在卡片最前面，纵向居中对齐缩略图。 */
 .ql-vp-pick{display:flex;align-items:center;flex-shrink:0;padding-top:4px}
 .ql-vp-pick input{width:18px;height:18px}
+
+/* 当前 Vibe 强度：独立卡片，位于图片放置区与中文转Tag之间 */
+#shizhen-panel .ql-card.ql-vibe-strength-control{margin:12px 0}
+#shizhen-panel .ql-vibe-strength-control .ql-row{margin-top:8px}
+#shizhen-panel #ql-viewfinder-vibe-source{opacity:.8}
+#shizhen-panel .ql-vibe-strength-control .ql-vs-row{margin-top:8px}
+#shizhen-panel .ql-vibe-strength-control .ql-vs-row input[type=range]{width:100%;display:block;margin:4px 0 0;accent-color:var(--ql-accent,var(--SmartThemeQuoteColor))}
+#shizhen-panel .ql-vibe-strength-control .ql-vs-row label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
