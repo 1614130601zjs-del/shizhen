@@ -7250,3 +7250,12 @@ html[data-ql-style="comic"] dialog[data-ql-download-sheet] .ql-download-modal-cl
 #shizhen-panel .ql-vibe-strength-control .ql-vs-row{margin-top:8px}
 #shizhen-panel .ql-vibe-strength-control .ql-vs-row input[type=range]{width:100%;display:block;margin:4px 0 0;accent-color:var(--ql-accent,var(--SmartThemeQuoteColor))}
 #shizhen-panel .ql-vibe-strength-control .ql-vs-row label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* Vibe 加工栏 */
+#shizhen-panel details.ql-vibe-strength-control>summary{cursor:pointer;font-weight:650}
+#shizhen-panel .ql-bench-tabs{display:flex;gap:6px;margin:10px 0 6px}
+#shizhen-panel .ql-bench-tabs .menu_button{flex:1;margin:0}
+#shizhen-panel .ql-bench-tabs .menu_button.is-active{border-color:var(--ql-accent,var(--SmartThemeQuoteColor));font-weight:650}
+#shizhen-panel .ql-vibe-strength-control select{width:100%;box-sizing:border-box;margin:4px 0}
+#shizhen-panel .ql-vibe-strength-control .ql-bench-del{padding:0 8px;min-width:0;line-height:1.4;margin:0 0 0 6px}
+#shizhen-panel .ql-vibe-strength-control .ql-check{display:block;margin:10px 0 4px}
