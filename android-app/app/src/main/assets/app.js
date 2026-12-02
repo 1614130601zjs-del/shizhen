@@ -1294,6 +1294,17 @@ function syncGenerationConfigControls(){
  if($('#ql-active-vibe'))$('#ql-active-vibe').value=String(Number(library.activeVibeIndex??-1));
  if($('#ql-combo-config-row'))$('#ql-combo-config-row').hidden=mode==='separate';
  if($('#ql-separate-config-row'))$('#ql-separate-config-row').hidden=mode!=='separate';
+ const strengthInput=$('#ql-active-vibe-strength'),strengthOut=$('#ql-active-vibe-strength-out');
+ const activeCombo=mode==='combo'&&Number(library.activeComboIndex)>=0?combos[Number(library.activeComboIndex)]:null;
+ const activeVibeIndex=activeCombo?Number(activeCombo.vibeIndex??-1):Number(library.activeVibeIndex??-1);
+ const activeGroup=activeVibeIndex>=0?vibes[activeVibeIndex]:null;
+ const entries=activeGroup?materializeAppVibe(activeGroup,library)?.entries||[]:[];
+ const fallback=entries.length?entries.reduce((sum,item)=>sum+Number(item.strength??0.6),0)/entries.length:0.6;
+ const current=activeCombo&&Number.isFinite(Number(activeCombo.vibeStrength))?Number(activeCombo.vibeStrength)
+  :(!activeCombo&&Number.isFinite(Number(library.activeVibeStrength))?Number(library.activeVibeStrength):fallback);
+ if(strengthInput)strengthInput.value=String(Math.max(0,Math.min(1,current)));
+ if(strengthOut)strengthOut.textContent=Number(current).toFixed(2);
+ const strengthWrap=$('#ql-active-vibe-strength-wrap');if(strengthWrap)strengthWrap.hidden=activeVibeIndex<0||!entries.length;
 }
 function saveGenerationSelection(){
  if(!native?.saveLibrary)return;
@@ -1321,6 +1332,13 @@ function wireGenerationSelections(){
  $('#ql-active-vibe')?.addEventListener('change',()=>{
   library.activeConfigMode='separate';library.activeComboIndex=-1;
   library.activeVibeIndex=Number($('#ql-active-vibe').value);syncGenerationConfigControls();saveGenerationSelection();
+ });
+ $('#ql-active-vibe-strength')?.addEventListener('input',()=>{
+  const strength=Math.max(0,Math.min(1,Number($('#ql-active-vibe-strength').value)||0));
+  const combo=library.activeConfigMode!=='separate'&&Number(library.activeComboIndex)>=0?library.combinations?.[Number(library.activeComboIndex)]:null;
+  if(combo)combo.vibeStrength=strength;else library.activeVibeStrength=strength;
+  const out=$('#ql-active-vibe-strength-out');if(out)out.textContent=strength.toFixed(2);
+  saveGenerationSelection();
  });
  $('#ql-apply-preset')?.addEventListener('click',()=>{
   const mode=library.activeConfigMode==='separate'?'独立配置':'组合';
@@ -1737,6 +1755,10 @@ function resolveAppActiveGeneration(prompt,c){
  const preset=presetIndex>=0?c.presets?.[presetIndex]:null;
  const vibeGroup=vibeIndex>=0?c.vibes?.[vibeIndex]:null;
  const vibe=materializeAppVibe(vibeGroup,c);
+ const configuredVibeStrength=combo
+  ?(Number.isFinite(Number(combo.vibeStrength))?Number(combo.vibeStrength):null)
+  :(Number.isFinite(Number(c.activeVibeStrength))?Number(c.activeVibeStrength):null);
+ if(vibe&&configuredVibeStrength!==null)vibe.entries=(vibe.entries||[]).map(entry=>({...entry,strength:configuredVibeStrength}));
  const basePrompt=[preset?.positive,String(prompt||'').trim()].filter(Boolean).join(', ');
  const finalNegative=[String(c.negative||'').trim(),String(preset?.negative||'').trim()].filter(Boolean).join(', ');
  const characters=selectedAppCharacters(c).map(item=>({item,prompt:appCharacterPrompt(item,prompt)})).filter(x=>x.prompt);
