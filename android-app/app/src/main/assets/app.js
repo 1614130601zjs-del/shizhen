@@ -1300,8 +1300,9 @@ function syncGenerationConfigControls(){
  const activeGroup=activeVibeIndex>=0?vibes[activeVibeIndex]:null;
  const entries=activeGroup?materializeAppVibe(activeGroup,library)?.entries||[]:[];
  const fallback=entries.length?entries.reduce((sum,item)=>sum+Number(item.strength??0.6),0)/entries.length:0.6;
- const current=activeCombo&&Number.isFinite(Number(activeCombo.vibeStrength))?Number(activeCombo.vibeStrength)
-  :(!activeCombo&&Number.isFinite(Number(library.activeVibeStrength))?Number(library.activeVibeStrength):fallback);
+ const hasComboStrength=!!activeCombo&&activeCombo.vibeStrength!==undefined&&activeCombo.vibeStrength!==null&&activeCombo.vibeStrength!==''&&Number.isFinite(Number(activeCombo.vibeStrength));
+ const hasSeparateStrength=!activeCombo&&library.activeVibeStrength!==undefined&&library.activeVibeStrength!==null&&library.activeVibeStrength!==''&&Number.isFinite(Number(library.activeVibeStrength));
+ const current=hasComboStrength?Number(activeCombo.vibeStrength):(hasSeparateStrength?Number(library.activeVibeStrength):fallback);
  if(strengthInput)strengthInput.value=String(Math.max(0,Math.min(1,current)));
  if(strengthOut)strengthOut.textContent=Number(current).toFixed(2);
  const strengthWrap=$('#ql-active-vibe-strength-wrap');if(strengthWrap)strengthWrap.hidden=false;
@@ -1701,7 +1702,7 @@ function readAppGenerationConfig(){
 }
 function materializeAppVibe(group,c){
  if(!group)return null;
- if(Array.isArray(group.entries))return group;
+ if(Array.isArray(group.entries))return {...group,entries:group.entries.map(entry=>entry&&typeof entry==='object'?{...entry}:entry)};
  const pool=Array.isArray(c.vibePool)?c.vibePool:[];
  const refs=Array.isArray(group.refs)?group.refs:[];
  const entries=refs.map(ref=>{
@@ -1755,9 +1756,8 @@ function resolveAppActiveGeneration(prompt,c){
  const preset=presetIndex>=0?c.presets?.[presetIndex]:null;
  const vibeGroup=vibeIndex>=0?c.vibes?.[vibeIndex]:null;
  const vibe=materializeAppVibe(vibeGroup,c);
- const configuredVibeStrength=combo
-  ?(Number.isFinite(Number(combo.vibeStrength))?Number(combo.vibeStrength):null)
-  :(Number.isFinite(Number(c.activeVibeStrength))?Number(c.activeVibeStrength):null);
+ const rawVibeStrength=combo?combo.vibeStrength:c.activeVibeStrength;
+ const configuredVibeStrength=rawVibeStrength!==undefined&&rawVibeStrength!==null&&rawVibeStrength!==''&&Number.isFinite(Number(rawVibeStrength))?Number(rawVibeStrength):null;
  if(vibe&&configuredVibeStrength!==null)vibe.entries=(vibe.entries||[]).map(entry=>({...entry,strength:configuredVibeStrength}));
  const basePrompt=[preset?.positive,String(prompt||'').trim()].filter(Boolean).join(', ');
  const finalNegative=[String(c.negative||'').trim(),String(preset?.negative||'').trim()].filter(Boolean).join(', ');
