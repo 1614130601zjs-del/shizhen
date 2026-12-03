@@ -7,7 +7,7 @@ import { buildShizhenVaultSnapshot } from './vault-adapter.js';
 
 const EXT = 'shizhen';
 const LEGACY_EXT = 'qinghui_lite';
-const defaults = { enabled:true, activeConfigMode:'combo', downloadFormat:'png', historyColumns:3, chatAlbumStyle:'classic', vibes:[], combinations:[], activeComboIndex:-1, globalComboIndex:-1, sbComboIndex:-1, extraNegative:'', bodySize:'', recordLimit:800, requestTimeoutSec:180, sbSize:'', eggComboIndex:-1, eggSize:'', activeVibeIndex:-1, activeVibeStrength:null, activePresetIndex:-1, bindings:[], provider:'novelai', endpoint:'', apiKey:'', naiApiKey:'', naiThirdEndpoint:'', naiThirdKey:'', model:'gpt-image-1', size:'auto', quality:'medium', naiModel:'nai-diffusion-4-5-full', naiSteps:28, naiScale:5, naiWidth:832, naiHeight:1216, naiSampler:'k_euler_ancestral', naiScheduler:'karras', naiNormalizeVibeStrengths:true, naiQualityMode:'standard', naiUcPreset:3, naiSeed:-1, prompt:'', negative:'', records:[], presets:[], characters:[], prompts:[], viewfinderRoles:[], workLibrary:[], workDisplayNames:{}, llmTagMode:'main', llmTagApiUrl:'', llmTagApiKey:'', llmTagModel:'', llmTagTemperature:1, llmTagSystemPrompt:'', llmTagUseWorldInfo:true, llmTagWiExcludedWorlds:[], llmTagWiExcludedEntryKeys:[], llmTagPresetIds:[], theaterComposeMode:'scene', theaterComposeSize:'', theaterComposeCombo:'', theaterComposeText:'', theaterComposeStyle:'egg', theaterMangaStyle:'eromanga', bodyMangaV5:false, bodyMangaStyle:'eromanga', bodyMangaWorldName:'' };
+const defaults = { enabled:true, activeConfigMode:'combo', downloadFormat:'png', historyColumns:3, chatAlbumStyle:'classic', vibes:[], combinations:[], activeComboIndex:-1, globalComboIndex:-1, sbComboIndex:-1, extraNegative:'', bodySize:'', recordLimit:800, requestTimeoutSec:180, sbSize:'', eggComboIndex:-1, eggSize:'', activeVibeIndex:-1, activeVibeStrength:null, activePresetIndex:-1, bindings:[], provider:'novelai', endpoint:'', apiKey:'', naiApiKey:'', naiThirdEndpoint:'', naiThirdKey:'', model:'gpt-image-1', size:'auto', quality:'medium', naiModel:'nai-diffusion-4-5-full', naiSteps:28, naiScale:5, naiWidth:832, naiHeight:1216, naiSampler:'k_euler_ancestral', naiScheduler:'karras', naiNormalizeVibeStrengths:true, naiQualityMode:'standard', naiUcPreset:3, naiSeed:-1, prompt:'', negative:'', records:[], presets:[], characters:[], prompts:[], viewfinderRoles:[], workLibrary:[], workDisplayNames:{}, llmTagMode:'main', llmTagApiUrl:'', llmTagApiKey:'', llmTagModel:'', llmTagTemperature:1, llmTagSystemPrompt:'', llmTagUseWorldInfo:true, llmTagWiExcludedWorlds:[], llmTagWiExcludedEntryKeys:[], llmTagPresetIds:[], theaterComposeMode:'scene', theaterComposeSize:'', theaterComposeCombo:'', theaterComposeText:'', theaterComposeStyle:'egg', theaterMangaStyle:'eromanga', bodyMangaV5:false, bodyMangaStyle:'eromanga', bodyMangaWorldName:'', characterAppearanceMode:'inject' };
 const $ = (s, root=document) => root.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 角色卡相册与提示词图集共用同一套真实的相册工具栏、铺开页 DOM，避免两套排版逐渐分叉。
@@ -1455,6 +1455,13 @@ function qlNameReplaceMode(s=cfg()){
  if(s.nameReplaceEnabled===false)return 'off';
  return ['inline','characters'].includes(s.nameReplaceMode)?s.nameReplaceMode:'characters';
 }
+// 「名字↔外貌对应规则」的两种模式：'inject'＝拾帧注入（老行为，A 类只写名字，外貌由插件固定注入，
+// 需要判断名字在不在词库里）；'modelWrite'＝模型自写（名字+外貌整段由主创作模型自己写进括号，
+// 不再需要“这个名字在不在词库里”的判断）。只影响"已登记角色"这一类，B（同人名场面角色）/C2（纯 NPC）
+// 两类的写法完全不受这个开关影响，世界书那边也是这么约定的。
+function qlCharacterAppearanceMode(s=cfg()){
+ return s.characterAppearanceMode==='modelWrite'?'modelWrite':'inject';
+}
 // 括号组：(名字:1.2, 表情, 服装, source#动作) → 去掉外层括号，返回内部 tag 列表；不是整体括号则返回 null。
 function qlUnwrapGroup(tag){
  const t=String(tag||'').trim();
@@ -1631,6 +1638,9 @@ function qlReplaceCharacterNames(prompt,context=getContext(),opts={}){
  prompt=String(prompt??'').replace(/（/g,'(').replace(/）/g,')'); // 全角括号当半角处理，否则括号组认不出来
  const s=cfg(),none={text:prompt,rest:prompt,characters:[],missing:[]};
  if(qlNameReplaceMode(s)==='off')return none;
+ // 「模型自写」模式下角色名+外貌整段由主创作模型自己写进括号，拾帧不再做名字识别/注入/缺名拦截，
+ // 直接原样放行（B/C2 走法完全不受影响，因为那两类本来就不进这条替换逻辑）。
+ if(qlCharacterAppearanceMode()==='modelWrite')return none;
  const entries=(s.characters||[]).filter(x=>x&&typeof x==='object'&&String(x.appearance||'').trim()&&String(x.name||'').trim());
  const cardKey=context?.characterId==null?'':String(context.characterId);
  const cardAvatar=String(context?.characters?.[context?.characterId]?.avatar||'');
@@ -3954,6 +3964,29 @@ function qlRosterText(context=getContext()){
  if(userName&&!qlActiveUserEntry(s,userName))lines.push('（当前用户角色「'+userName+'」不在名单里：不要写名字，按人设直接写外貌 tag）');
  return lines.length?lines.join('\n'):'（角色词库里暂时没有可用的角色词条）';
 }
+// ===== 角色外貌参考占位符 {{拾帧外貌参考}}（「模型自写」模式专用） =====
+// 跟 {{拾帧角色列表}} 取的是同一批角色词条，但这里把外貌一起带出来：「模型自写」模式下
+// 拾帧不再往提示词里注入外貌，模型需要自己把名字+外貌一起写进括号，所以得先知道外貌长什么样。
+const QL_APPEARANCE_TOKEN='拾帧外貌参考';
+function qlAppearanceRefText(context=getContext()){
+ const s=cfg(),cardKey=context?.characterId==null?'':String(context.characterId);
+ const cardAvatar=String(context?.characters?.[context?.characterId]?.avatar||'');
+ const userName=String(context?.name1||'').trim();
+ const lines=[];
+ for(const e of (s.characters||[])){
+  if(!e||typeof e!=='object')continue;
+  const names=String(e.name||'').split('|').map(x=>x.trim()).filter(Boolean);
+  const appearance=String(e.appearance||'').trim();
+  if(!names.length||!appearance)continue;
+  const isUser=e.characterKey==='__user__';
+  if(isUser&&e!==qlActiveUserEntry(s,userName))continue;
+  const unbound=e.characterKey==null||e.characterKey==='';
+  if(!isUser&&!unbound&&!qlEntryMatchesCard(e,cardKey,cardAvatar))continue;
+  if(isUser&&userName&&!names.some(n=>n.toLowerCase()===userName.toLowerCase()))names.push(userName);
+  lines.push(names[0]+'：'+appearance);
+ }
+ return lines.length?lines.join('\n'):'（角色词库里暂时没有可用的角色外貌条目）';
+}
 // 生图前拦截：提示词里有「词库里没有的中文角色名」时弹窗，让用户去补外貌，而不是把名字原样交给 NAI（会白花点数）。
 function qlOpenCharacterEditorFor(name){
  try{
@@ -4032,12 +4065,18 @@ function qlResolveRecordIndex(uid,fallbackIndex){
 }
 function qlInstallRoster(){
  const run=()=>{try{return qlRosterText();}catch(e){console.warn('[拾帧] 生成角色名单失败',e);return '';}};
+ const runAppearance=()=>{try{return qlAppearanceRefText();}catch(e){console.warn('[拾帧] 生成角色外貌参考失败',e);return '';}};
  // 方式一：注册酒馆宏（新旧版本接口不同，逐个尝试）。
- try{const ctx=getContext();if(typeof ctx?.registerMacro==='function')ctx.registerMacro(QL_ROSTER_TOKEN,run);}catch(e){console.warn('[拾帧] registerMacro 失败',e);}
- import('/scripts/macros.js').then(m=>{try{if(m?.MacrosParser?.registerMacro)m.MacrosParser.registerMacro(QL_ROSTER_TOKEN,run);}catch(e){console.warn('[拾帧] MacrosParser 注册失败',e);}}).catch(()=>{});
+ try{const ctx=getContext();if(typeof ctx?.registerMacro==='function'){ctx.registerMacro(QL_ROSTER_TOKEN,run);ctx.registerMacro(QL_APPEARANCE_TOKEN,runAppearance);}}catch(e){console.warn('[拾帧] registerMacro 失败',e);}
+ import('/scripts/macros.js').then(m=>{try{if(m?.MacrosParser?.registerMacro){m.MacrosParser.registerMacro(QL_ROSTER_TOKEN,run);m.MacrosParser.registerMacro(QL_APPEARANCE_TOKEN,runAppearance);}}catch(e){console.warn('[拾帧] MacrosParser 注册失败',e);}}).catch(()=>{});
  // 方式二（兜底）：宏没被酒馆展开时，在请求发出前把残留的占位符替换掉。
- const token='{{'+QL_ROSTER_TOKEN+'}}';
- const fix=text=>typeof text==='string'&&text.includes(token)?text.split(token).join(run()):text;
+ const token='{{'+QL_ROSTER_TOKEN+'}}',appearanceToken='{{'+QL_APPEARANCE_TOKEN+'}}';
+ const fix=text=>{
+  if(typeof text!=='string')return text;
+  if(text.includes(token))text=text.split(token).join(run());
+  if(text.includes(appearanceToken))text=text.split(appearanceToken).join(runAppearance());
+  return text;
+ };
  if(eventSource&&event_types){
   if(event_types.CHAT_COMPLETION_PROMPT_READY)eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY,data=>{
    const chat=data?.chat;if(!Array.isArray(chat))return;
@@ -4284,7 +4323,7 @@ ${qlVibeBenchHtml()}<div class="ql-card ql-llm-tag-box"><div class="ql-prompt-la
 <div class="ql-page" data-page-panel="wordbank" role="tabpanel" hidden>
 <nav class="ql-subtabs" role="tablist" aria-label="词库分区"><button type="button" class="ql-subtab active" data-subpage="prompt-library" aria-selected="true">提示词库</button><button type="button" class="ql-subtab" data-subpage="character-library" aria-selected="false">角色词库</button><button type="button" class="ql-subtab" data-subpage="work-library" aria-selected="false">作品库</button></nav>
 <section class="ql-subpage active" data-subpage-panel="prompt-library"><div class="ql-card"><h3>提示词库</h3><p class="ql-muted">默认以小图网格浏览；点击某条才展开编辑区。</p><div id="ql-prompt-editor" hidden><section class="ql-library-prompt-field"><div class="ql-library-prompt-field-head"><label for="ql-library-prompt-en"><span class="ql-library-field-kicker">IMAGE PROMPT</span><span>画面提示词</span></label><button type="button" id="ql-library-prompt-copy" class="ql-library-copy-icon" aria-label="复制画面提示词" title="复制画面提示词"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div><textarea id="ql-library-prompt-en" placeholder="English prompt tags / description"></textarea></section><div class="ql-row"><input id="ql-prompt-name" placeholder="名称"><select id="ql-prompt-category"><option value="单人">单人</option><option value="双人">双人</option><option value="BG">BG</option><option value="BL">BL</option><option value="GL">GL</option><option value="其他">其他</option><option value="自定义">自定义分类…</option></select><input id="ql-prompt-category-custom" placeholder="输入自定义分类" hidden></div><label>自定义 Tag（用逗号、顿号、斜杠、空格或换行分隔）</label><textarea id="ql-library-prompt-zh" placeholder="例如：年上/暧昧，温柔 眼镜"></textarea><div class="ql-row ql-prompt-source-row"><label for="ql-prompt-source">来源</label><select id="ql-prompt-source"><option value="original">原创</option><option value="other">他人的</option></select></div><textarea id="ql-prompt-source-note" class="ql-prompt-source-note" placeholder="原帖链接，或作者/出处说明（方便以后找回原作者）" hidden></textarea><div class="ql-image-reference-editor"><label for="ql-library-image-file">预览图片</label><input id="ql-library-image-file" type="file" accept="image/*"><div id="ql-library-image-preview" class="ql-library-image-preview" data-image="" role="button" tabindex="0" aria-label="点击添加预览图片" title="点击此处选择图片"><span class="ql-muted">尚未添加预览图</span></div><button type="button" id="ql-library-image-clear" class="menu_button">移除预览图</button></div><div class="ql-row"><button id="ql-prompt-save" class="menu_button">保存提示词</button><button type="button" id="ql-prompt-cancel" class="menu_button">取消</button></div></div><button type="button" id="ql-prompt-add" class="menu_button ql-primary">＋ 添加提示词</button><div class="ql-row ql-library-tools ql-prompt-toolbar"><select id="ql-prompt-filter" aria-label="筛选提示词分类"><option value="">全部分类</option></select><button type="button" id="ql-library-edit-mode" class="menu_button">编辑模式</button><button type="button" id="ql-prompt-bulk-delete" class="menu_button">批量删除</button></div><p class="ql-muted" id="ql-library-edit-hint">提示词可按分类筛选；Tag 自由填写并自动拆分；应用后生成的图片会收录到对应图集。</p><div id="ql-prompts-list"></div></div></section>
-<section class="ql-subpage" data-subpage-panel="character-library" hidden><div class="ql-card"><h3>角色词条库</h3><p class="ql-muted">选择角色卡管理对应的角色词条，或选择「用户外貌」保存自己的固定外貌词；用户外貌不绑定任何角色卡。</p><label for="ql-name-replace">正文 / 状态栏里的角色名处理（取决于你挂载的世界书是否输出角色名）</label><select id="ql-name-replace"><option value="off">关闭（世界书不输出角色名）</option><option value="inline">替换进主提示词</option><option value="characters">拆成 NAI 多角色提示词（V4 / V4.5 / V5，推荐）</option></select><label for="ql-missing-name-action">找不到角色名时</label><select id="ql-missing-name-action"><option value="ask">先弹窗询问（可去添加外貌）</option><option value="go">只提示，名字原样保留（不推荐）</option><option value="strip">去掉词库外的名字，继续生成（适合外貌世界书）</option></select><label class="ql-check"><input type="checkbox" id="ql-nai-auto-coords"> 多角色自动站位（按角色出现顺序从左到右排开，默认关闭）</label><p class="ql-muted">只对 NAI V4 / V4.5 / V5 的多角色提示词生效，单人或不拆角色时不起作用。开启后第一个角色在最左、最后一个在最右：两人是左 / 右，三人是左 / 中 / 右。想让谁站左边，就让他在提示词里排在前面。</p><p class="ql-muted">名字可写 克劳德:1.2、(克劳德:1.2)、1.2::克劳德::、$克劳德$。；也可以写成括号组 (克劳德:1.2, 表情, 服装, source#动作)，括号里的其他词会跟着这个角色走。</p><p class="ql-muted">世界书里写 {{拾帧角色列表}}，发送给模型前会自动换成这里的角色名单（当前角色卡的词条、未绑定词条、用户外貌），让模型直接写名字、不再自己编外貌。</p><p class="ql-muted">外貌词里可以写「条件词」：[吐舌|tongue out]tongue piercing，意思是画面提示词里出现 tongue out 才会带上舌钉，没出现就丢掉。适合舌钉、被衣服遮住的纹身这类不常露出的特征，例如 [shirtless|lifted shirt|nude]stomach tattoo。触发词用 | 分隔，英文不区分大小写。</p><p class="ql-muted">词条名称可用 | 分隔多个别名，例如「克劳德|Cloud」。优先匹配当前角色卡绑定的词条，其次未绑定角色卡的词条，最后才是其他角色卡的词条。</p><div class="ql-card-sub"><button type="button" id="ql-diag-restore" class="menu_button">排查：正文图片为什么没挂回</button></div><label for="ql-character-card">选择角色卡或用户外貌</label><div class="ql-row"><select id="ql-character-card"><option value="">请选择角色卡</option></select><button type="button" id="ql-character-start" class="menu_button">开始编辑</button><button type="button" id="ql-character-view-all" class="menu_button">查看全部角色词条</button></div><div id="ql-character-editor" hidden><label for="ql-character-name">角色名称</label><input id="ql-character-name" placeholder="例如：克劳德|Cloud（| 分隔别名）"><label for="ql-character-gender">性别（用于自动注入男 / 女通用词）</label><select id="ql-character-gender"><option value="">自动识别（看外貌词里的 1girl / 1boy）</option><option value="female">女</option><option value="male">男</option></select><div class="ql-char-thumb-row"><img id="ql-char-thumb" alt="" hidden><div><button type="button" class="menu_button" id="ql-char-thumb-upload">上传词条头像</button><button type="button" class="menu_button" id="ql-char-thumb-clear" hidden>移除头像</button><input type="file" id="ql-char-thumb-file" accept="image/*" hidden><p class="ql-muted">词条头像只在这里给你看，记录“这套词跑出来长什么样”，不会进提示词，也不影响相册头像。</p></div></div><label for="ql-character-appearance">生图词 / 固定外貌词</label><textarea id="ql-character-appearance" placeholder="填写外貌、发色、瞳色等固定生图词（常驻不变的部分，服装放下面的服装库）"></textarea><div class="ql-outfit-library"><h4>服装库 <span class="ql-muted">（场景提示词里出现触发词才会追加，和上面的固定外貌词是分开管理的，增减不用去大段文字里找）</span></h4><div id="ql-outfit-list"></div><button type="button" class="menu_button" id="ql-outfit-add">＋ 新增服装</button></div><div class="ql-row"><button id="ql-character-save" class="menu_button">保存角色词条</button><button type="button" id="ql-character-cancel" class="menu_button">取消</button></div><div class="ql-card-sub ql-try-box"><label for="ql-try-scene">原地试画（不用先保存）</label><input id="ql-try-scene" value="upper body, looking at viewer, indoors, window, soft lighting" placeholder="试画用的场景/构图词"><label for="ql-try-config">试画配置</label><select id="ql-try-config"><option value="custom">自己搭配（画师串 + Vibe）</option><option value="">跟随取景区当前配置</option></select><div id="ql-try-custom" hidden><label for="ql-try-artist">画师串</label><select id="ql-try-artist"></select><label for="ql-try-vibe">Vibe 分组</label><select id="ql-try-vibe"></select></div><label for="ql-try-size">生成尺寸</label><select id="ql-try-size"><option value="">跟随当前尺寸</option></select><button type="button" id="ql-try-draw" class="menu_button">试画一张</button><p class="ql-muted" id="ql-try-status">用上面正在编辑的外貌词、性别和当前取景区的画师串/Vibe 出一张。走的和正文一样的注入流程（通用词、条件词都会生效），但不会存进底片。</p><img id="ql-try-img" alt="" hidden style="max-width:100%;border-radius:10px"><div class="ql-row" id="ql-try-actions" hidden><button type="button" class="menu_button" id="ql-try-save">存到底片</button><button type="button" class="menu_button" id="ql-try-avatar">设为词条头像</button></div></div></div><p class="ql-muted" id="ql-character-status" role="status"></p><div class="ql-row ql-library-tools"><button type="button" id="ql-character-export" class="menu_button">导出所选</button><button type="button" id="ql-character-bulk-delete" class="menu_button">批量删除</button></div><div id="ql-characters-list"></div></div></section>
+<section class="ql-subpage" data-subpage-panel="character-library" hidden><div class="ql-card"><h3>角色词条库</h3><p class="ql-muted">选择角色卡管理对应的角色词条，或选择「用户外貌」保存自己的固定外貌词；用户外貌不绑定任何角色卡。</p><label for="ql-name-replace">正文 / 状态栏里的角色名处理（取决于你挂载的世界书是否输出角色名）</label><select id="ql-name-replace"><option value="off">关闭（世界书不输出角色名）</option><option value="inline">替换进主提示词</option><option value="characters">拆成 NAI 多角色提示词（V4 / V4.5 / V5，推荐）</option></select><label for="ql-missing-name-action">找不到角色名时</label><select id="ql-missing-name-action"><option value="ask">先弹窗询问（可去添加外貌）</option><option value="go">只提示，名字原样保留（不推荐）</option><option value="strip">去掉词库外的名字，继续生成（适合外貌世界书）</option></select><label for="ql-appearance-mode">已登记角色的「名字↔外貌」对应规则（不影响同人角色/纯 NPC 的写法）</label><select id="ql-appearance-mode"><option value="inject">拾帧注入（模型只写名字，外貌由拾帧固定注入，原来的写法）</option><option value="modelWrite">模型自写（模型把名字和外貌整段一起写进括号，不用判断是不是在词库里）</option></select><p class="ql-muted">这个开关需要世界书那边配合：去世界书编辑器里，给「名字外貌」「自检」这类条目的标题末尾分别加上「拾帧注入」和「模型自写」两个后缀（两套内容都写好、保持互斥），拾帧就会按这里选的模式自动打开对应那一条、关掉另一条——条目具体叫什么都行，只要标题带这个后缀、之后别再改标题。世界书里写 {{拾帧外貌参考}}，「模型自写」模式下会展开成「名字：外貌」清单，给模型抄。</p><p class="ql-muted" id="ql-appearance-mode-status" role="status"></p><label class="ql-check"><input type="checkbox" id="ql-nai-auto-coords"> 多角色自动站位（按角色出现顺序从左到右排开，默认关闭）</label><p class="ql-muted">只对 NAI V4 / V4.5 / V5 的多角色提示词生效，单人或不拆角色时不起作用。开启后第一个角色在最左、最后一个在最右：两人是左 / 右，三人是左 / 中 / 右。想让谁站左边，就让他在提示词里排在前面。</p><p class="ql-muted">名字可写 克劳德:1.2、(克劳德:1.2)、1.2::克劳德::、$克劳德$。；也可以写成括号组 (克劳德:1.2, 表情, 服装, source#动作)，括号里的其他词会跟着这个角色走。</p><p class="ql-muted">世界书里写 {{拾帧角色列表}}，发送给模型前会自动换成这里的角色名单（当前角色卡的词条、未绑定词条、用户外貌），让模型直接写名字、不再自己编外貌。</p><p class="ql-muted">外貌词里可以写「条件词」：[吐舌|tongue out]tongue piercing，意思是画面提示词里出现 tongue out 才会带上舌钉，没出现就丢掉。适合舌钉、被衣服遮住的纹身这类不常露出的特征，例如 [shirtless|lifted shirt|nude]stomach tattoo。触发词用 | 分隔，英文不区分大小写。</p><p class="ql-muted">词条名称可用 | 分隔多个别名，例如「克劳德|Cloud」。优先匹配当前角色卡绑定的词条，其次未绑定角色卡的词条，最后才是其他角色卡的词条。</p><div class="ql-card-sub"><button type="button" id="ql-diag-restore" class="menu_button">排查：正文图片为什么没挂回</button></div><label for="ql-character-card">选择角色卡或用户外貌</label><div class="ql-row"><select id="ql-character-card"><option value="">请选择角色卡</option></select><button type="button" id="ql-character-start" class="menu_button">开始编辑</button><button type="button" id="ql-character-view-all" class="menu_button">查看全部角色词条</button></div><div id="ql-character-editor" hidden><label for="ql-character-name">角色名称</label><input id="ql-character-name" placeholder="例如：克劳德|Cloud（| 分隔别名）"><label for="ql-character-gender">性别（用于自动注入男 / 女通用词）</label><select id="ql-character-gender"><option value="">自动识别（看外貌词里的 1girl / 1boy）</option><option value="female">女</option><option value="male">男</option></select><div class="ql-char-thumb-row"><img id="ql-char-thumb" alt="" hidden><div><button type="button" class="menu_button" id="ql-char-thumb-upload">上传词条头像</button><button type="button" class="menu_button" id="ql-char-thumb-clear" hidden>移除头像</button><input type="file" id="ql-char-thumb-file" accept="image/*" hidden><p class="ql-muted">词条头像只在这里给你看，记录“这套词跑出来长什么样”，不会进提示词，也不影响相册头像。</p></div></div><label for="ql-character-appearance">生图词 / 固定外貌词</label><textarea id="ql-character-appearance" placeholder="填写外貌、发色、瞳色等固定生图词（常驻不变的部分，服装放下面的服装库）"></textarea><div class="ql-outfit-library"><h4>服装库 <span class="ql-muted">（场景提示词里出现触发词才会追加，和上面的固定外貌词是分开管理的，增减不用去大段文字里找）</span></h4><div id="ql-outfit-list"></div><button type="button" class="menu_button" id="ql-outfit-add">＋ 新增服装</button></div><div class="ql-row"><button id="ql-character-save" class="menu_button">保存角色词条</button><button type="button" id="ql-character-cancel" class="menu_button">取消</button></div><div class="ql-card-sub ql-try-box"><label for="ql-try-scene">原地试画（不用先保存）</label><input id="ql-try-scene" value="upper body, looking at viewer, indoors, window, soft lighting" placeholder="试画用的场景/构图词"><label for="ql-try-config">试画配置</label><select id="ql-try-config"><option value="custom">自己搭配（画师串 + Vibe）</option><option value="">跟随取景区当前配置</option></select><div id="ql-try-custom" hidden><label for="ql-try-artist">画师串</label><select id="ql-try-artist"></select><label for="ql-try-vibe">Vibe 分组</label><select id="ql-try-vibe"></select></div><label for="ql-try-size">生成尺寸</label><select id="ql-try-size"><option value="">跟随当前尺寸</option></select><button type="button" id="ql-try-draw" class="menu_button">试画一张</button><p class="ql-muted" id="ql-try-status">用上面正在编辑的外貌词、性别和当前取景区的画师串/Vibe 出一张。走的和正文一样的注入流程（通用词、条件词都会生效），但不会存进底片。</p><img id="ql-try-img" alt="" hidden style="max-width:100%;border-radius:10px"><div class="ql-row" id="ql-try-actions" hidden><button type="button" class="menu_button" id="ql-try-save">存到底片</button><button type="button" class="menu_button" id="ql-try-avatar">设为词条头像</button></div></div></div><p class="ql-muted" id="ql-character-status" role="status"></p><div class="ql-row ql-library-tools"><button type="button" id="ql-character-export" class="menu_button">导出所选</button><button type="button" id="ql-character-bulk-delete" class="menu_button">批量删除</button></div><div id="ql-characters-list"></div></div></section>
 <section class="ql-subpage" data-subpage-panel="work-library" hidden><div class="ql-card"><h3>作品库</h3><p class="ql-muted">给同人角色（原著人物、别人的二创角色等）准备的兜底表：正文里出现「角色名:1.2」这种没按世界书格式写的同人角色名时，角色词库里查不到才会来这里查，查到就换成标准 1.2::英文名(作品名):: 格式。优先级低于角色词库，不会覆盖你自己建的角色词条。按作品分开导入和删除，自用，不内置任何数据。</p><label for="ql-wl-import-text">批量导入（文本）</label><textarea id="ql-wl-import-text" rows="6" placeholder="一行一条，格式：中文名=英文名(作品名)&#10;例如：伏黑惠=fushiguro megumi(jujutsu kaisen)&#10;# 开头的行和空行会被跳过"></textarea><div class="ql-row"><button type="button" id="ql-wl-import-text-btn" class="menu_button">导入上面的文本</button><button type="button" id="ql-wl-import-file-btn" class="menu_button">导入 txt / json 文件</button><input id="ql-wl-import-file" type="file" accept=".txt,.json,text/plain,application/json" hidden></div><p class="ql-muted" id="ql-wl-import-status" role="status"></p><label for="ql-wl-filter">按作品筛选</label><select id="ql-wl-filter"><option value="">全部作品</option></select><div class="ql-row ql-library-tools"><input type="text" id="ql-wl-rename" placeholder="给上面选中的作品改个中文名，比如：排球少年!!"><button type="button" id="ql-wl-rename-save" class="menu_button">保存中文名</button></div><p class="ql-muted">批量导入进来的作品，分类名默认是你写的英文/罗马音原文；在上面筛选框选中某个作品后，这里改一次中文名，以后筛选列表和删除确认都会显示这个名字，不用每次都等我改代码。</p><div class="ql-row ql-library-tools"><button type="button" id="ql-wl-export" class="menu_button">导出所选作品</button><button type="button" id="ql-wl-delete-work" class="menu_button">删除所选作品</button></div><div id="ql-wl-list"></div></div></section>
 </div>
 <div class="ql-page" data-page-panel="history" role="tabpanel" hidden><div class="ql-card"><h3>影像缓存</h3><p class="ql-muted">这里保存生成过的影像记录；点击缩略图可查看提示词、参考图与生成参数。</p><label for="ql-history-columns">每行影像数量</label><select id="ql-history-columns"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option><option value="5">5 张</option></select><label for="ql-history-kind">显示</label><select id="ql-history-kind"><option value="">全部</option><option value="normal">正文 / 状态栏</option><option value="egg">彩蛋</option></select><button type="button" class="ql-cache-footer-ball" id="ql-cache-footer-ball" aria-label="展开底片工具" aria-expanded="false" title="底片工具（可拖动）">⋮<span class="ql-cache-footer-ball-badge" data-ql-footer-ball-badge hidden>0</span></button><div id="ql-cache-footer" class="ql-cache-bulk-tools" hidden><div class="ql-cache-bar-row"><label class="ql-cache-select-all" hidden><input type="checkbox" data-ql-select-all disabled> 全选</label><span class="ql-cache-selected-count" data-ql-selected-count hidden>已选 0 张</span><button type="button" class="menu_button" data-ql-bulk-download disabled hidden>逐张下载</button><button type="button" class="menu_button" data-ql-bulk-delete disabled hidden>删除所选</button></div><div class="ql-cache-bar-row ql-cache-clear-row"><select id="ql-clear-range" aria-label="清理范围"><option value="0">清理全部</option><option value="1">清理 1 天前</option><option value="3">清理 3 天前</option><option value="7">清理 7 天前</option><option value="30">清理 30 天前</option></select><button type="button" class="menu_button" id="ql-clear">清理缓存</button><button type="button" class="menu_button" id="ql-clear-all" title="连正文里每个格子当前的图也一起清掉">彻底清空</button><button type="button" class="menu_button" id="ql-dedupe" title="完全一样的图只留一张">合并重复</button></div><div class="ql-cache-bar-row"><label for="ql-record-limit">自动保留</label><select id="ql-record-limit"><option value="300">最近 300 条</option><option value="500">最近 500 条</option><option value="800">最近 800 条</option><option value="1500">最近 1500 条</option><option value="0">不限制</option></select><span class="ql-muted">超出时自动清掉最旧的缓存</span></div><div class="ql-cache-bar-row"><button type="button" class="menu_button" id="ql-local-backup-restore">检查本地应急备份</button><span class="ql-muted" id="ql-local-backup-status"></span></div><p class="ql-muted ql-cache-bar-tip" id="ql-clear-tip"></p></div><div id="ql-history"></div></div></div>
@@ -5155,6 +5194,50 @@ async function qlSyncBodyMangaWorldEntry(){
   console.error('[拾帧] 同步正文 V5 漫画世界书条目失败',error);
   if(statusEl)statusEl.textContent='同步世界书失败：'+(error?.message||String(error));
  }
+}
+// ===== 「名字↔外貌对应规则」双模式 世界书开关联动（拾帧注入 / 模型自写） =====
+// 跟上面 qlSyncBodyMangaWorldEntry 不一样：那个函数自己拥有/创建唯一一条条目；这里是她自己在世界书里
+// 手写了两套互斥内容（一套按「拾帧注入」写法、一套按「模型自写」写法），拾帧不碰条目内容，只按条目标题
+// （comment）末尾有没有带固定后缀标记，去扫全部世界书、按当前模式开关 disable——跟她自己那套
+// bg/bl/gl/gb[选一] 手动互斥条目的用法是同一个思路，只是开关由插件自动做。
+// 标记写法：只要条目标题（comment）里包含这个后缀就会被这个函数接管，具体条目叫什么、属于哪本世界书、
+// 有几条都无所谓——她只要在世界书编辑器里给对应的"名字外貌"/"自检"条目标题末尾加上对应后缀即可，
+// 之后不要再改标题（改了后缀部分会认不出来，变成游离条目，需要重新加回后缀）。
+const QL_APPEARANCE_MODE_SUFFIX_INJECT='〔拾帧注入〕';
+const QL_APPEARANCE_MODE_SUFFIX_MODEL='〔模型自写〕';
+async function qlSyncCharacterAppearanceEntries(){
+ const s=cfg(),statusEl=document.querySelector('#ql-appearance-mode-status');
+ const ctx=getContext();
+ if(typeof ctx?.getWorldInfoNames!=='function'||typeof ctx?.loadWorldInfo!=='function'||typeof ctx?.saveWorldInfo!=='function'){
+  if(statusEl)statusEl.textContent='当前酒馆版本不支持通过接口读写世界书，这个联动用不了，需要去世界书编辑器里手动切换条目的启用状态。';
+  return;
+ }
+ const mode=qlCharacterAppearanceMode(s);
+ let names=[];
+ try{names=ctx.getWorldInfoNames()||[];}catch(error){console.warn('[拾帧] 读取世界书名单失败',error);}
+ let found=0,touchedBooks=0;
+ for(const name of names){
+  let data;
+  try{data=await ctx.loadWorldInfo(name);}catch(error){console.warn('[拾帧] 读取世界书「'+name+'」失败',error);continue;}
+  if(!data||typeof data!=='object'||!data.entries)continue;
+  let changed=false;
+  for(const entry of Object.values(data.entries)){
+   if(!entry||typeof entry.comment!=='string')continue;
+   const isInject=entry.comment.includes(QL_APPEARANCE_MODE_SUFFIX_INJECT);
+   const isModel=entry.comment.includes(QL_APPEARANCE_MODE_SUFFIX_MODEL);
+   if(!isInject&&!isModel)continue;
+   found++;
+   const shouldDisable=isInject?(mode!=='inject'):(mode!=='modelWrite');
+   if(!!entry.disable!==shouldDisable){entry.disable=shouldDisable;changed=true;}
+  }
+  if(changed){
+   try{await ctx.saveWorldInfo(name,data,true);touchedBooks++;}
+   catch(error){console.warn('[拾帧] 保存世界书「'+name+'」失败',error);}
+  }
+ }
+ if(!statusEl)return;
+ if(!found){statusEl.textContent='没有在任何世界书里找到标题带「'+QL_APPEARANCE_MODE_SUFFIX_INJECT+'」或「'+QL_APPEARANCE_MODE_SUFFIX_MODEL+'」的条目——需要先去世界书编辑器里，给对应的"名字外貌"/"自检"条目标题末尾加上这个后缀，拾帧才能找到它们来开关。';return;}
+ statusEl.textContent='已按当前模式（'+(mode==='modelWrite'?'模型自写':'拾帧注入')+'）同步世界书：共找到 '+found+' 条相关条目'+(touchedBooks?'，更新了 '+touchedBooks+' 本世界书。':'，启用状态本来就是对的，没有改动。');
 }
 // 仅 V5 模型可用：跟 Variety+ 开关一样的思路，切模型瞬间同步可用性；关掉时顺带把世界书条目也
 // 带着一起关掉（不然切走 V5 之后正文还在按漫画格式写，V4.5/V4/V3 不认识这套语法，等于白写）。
@@ -8103,6 +8186,7 @@ try{renderFloatBallSettings($('#ql-fb-settings'));}catch(err){console.warn('[拾
 {const b=$('#ql-diag-restore');if(b)b.onclick=()=>qlDialog({title:'图片恢复排查',message:qlDiagnoseRestore(),showCancel:false});}
 {const ac=$('#ql-nai-auto-coords');if(ac){ac.checked=!!cfg().naiAutoCoords;ac.onchange=()=>{cfg().naiAutoCoords=ac.checked;save();};}}
 {const sel=$('#ql-missing-name-action');if(sel){sel.value=qlMissingAction();sel.onchange=()=>{cfg().missingNameAction=sel.value;save();};}}
+{const sel=$('#ql-appearance-mode');if(sel){sel.value=qlCharacterAppearanceMode();sel.onchange=()=>{cfg().characterAppearanceMode=sel.value;save();qlSyncCharacterAppearanceEntries();};}}
 $('#ql-character-start').onclick=()=>{try{qlFillTryConfig();}catch{}qlEditThumb='';qlEditFull='';qlShowEditThumb();qlEditOutfits=[];qlRenderOutfits();const key=$('#ql-character-card').value||'';if(key===''){$('#ql-character-status').textContent='请先选择一张角色卡或「用户外貌」。';return;}characterLibraryViewAll=false;$('#ql-character-view-all').textContent='查看全部角色词条';activeCharacterCardKey=key;characterLibraryStarted=true;$('#ql-character-editor').hidden=true;renderLibrary();$('#ql-character-status').textContent=key==='__user__'?'已进入用户外貌分组。':'已进入所选角色卡的编辑界面。';};
 $('#ql-character-view-all').onclick=()=>{
  characterLibraryViewAll=!characterLibraryViewAll;
@@ -8300,6 +8384,7 @@ jQuery(()=>{
  });
  chatObserver.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
  try{qlInstallRoster();}catch(e){console.warn('[拾帧] 名单占位符安装失败',e);}
+ try{qlSyncCharacterAppearanceEntries();}catch(e){console.warn('[拾帧] 角色外貌模式世界书同步失败',e);}
  if(!eventSource||!event_types)return;
  let scanTimer=null;
  const scheduleScan=()=>{if(cfg().enabled===false)return;if(scanTimer)clearTimeout(scanTimer);scanTimer=setTimeout(()=>{
