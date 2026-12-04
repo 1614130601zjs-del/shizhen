@@ -7258,4 +7258,8 @@ html[data-ql-style="comic"] dialog[data-ql-download-sheet] .ql-download-modal-cl
 #shizhen-panel .ql-bench-tabs .menu_button.is-active{border-color:var(--ql-accent,var(--SmartThemeQuoteColor));font-weight:650}
 #shizhen-panel .ql-vibe-strength-control select{width:100%;box-sizing:border-box;margin:4px 0}
 #shizhen-panel .ql-vibe-strength-control .ql-bench-del{padding:0 8px;min-width:0;line-height:1.4;margin:0 0 0 6px}
+/* 组装调试每行：强度数字和删除键挤在一起、不换行，数字始终排在删除键前面 */
+#shizhen-panel .ql-vibe-strength-control .ql-vs-row .ql-vibe-strength-heading{flex-wrap:nowrap}
+#shizhen-panel .ql-vibe-strength-control .ql-vs-row .ql-vibe-strength-heading label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shizhen-panel .ql-vibe-strength-control .ql-vs-row .ql-vibe-strength-heading>span{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;white-space:nowrap}
 #shizhen-panel .ql-vibe-strength-control .ql-check{display:block;margin:10px 0 4px}
