@@ -1639,9 +1639,9 @@ function qlReplaceCharacterNames(prompt,context=getContext(),opts={}){
  prompt=String(prompt??'').replace(/（/g,'(').replace(/）/g,')'); // 全角括号当半角处理，否则括号组认不出来
  const s=cfg(),none={text:prompt,rest:prompt,characters:[],missing:[]};
  if(qlNameReplaceMode(s)==='off')return none;
- // 「模型自写」模式下角色名+外貌整段由主创作模型自己写进括号，拾帧不再做名字识别/注入/缺名拦截，
- // 直接原样放行（B/C2 走法完全不受影响，因为那两类本来就不进这条替换逻辑）。
- if(qlCharacterAppearanceMode()==='modelWrite')return none;
+ // 注意：「模型自写」模式不需要在这里特殊处理——那个模式下甲类角色本来就不写名字，只写
+ // (1boy:1.2, 外貌…) 这种无名括号，下面的逻辑本来就会把它当"没写名字的人物"处理，一样会
+ // 参与 NAI 多角色拆分；强行在这里整体跳过反而会连"试画"、B类/无名人物拆分一起弄坏。
  const entries=(s.characters||[]).filter(x=>x&&typeof x==='object'&&String(x.appearance||'').trim()&&String(x.name||'').trim());
  const cardKey=context?.characterId==null?'':String(context.characterId);
  const cardAvatar=String(context?.characters?.[context?.characterId]?.avatar||'');
