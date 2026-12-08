@@ -6067,6 +6067,25 @@ function qlTcBind(){
 }
 // 小剧场：收藏图片时顺手存下来的标题/彩蛋聊天室快照列表。直接复用 qlMakeTitleBadge/qlBuildEggChat
 // 这两个正文里已经在用、经过验证的组件来画，不用另起一套渲染逻辑，重 Roll 过后也能在这原样回看。
+function qlOpenComboTryDialog(index){
+ const initial=cfg(),combo=initial.combinations?.[index];if(!combo){status('找不到这条预设组合，请刷新列表后重试。');return;}
+ const preset=initial.presets?.[Number(combo.artistIndex??-1)]||null,vibe=initial.vibes?.[Number(combo.vibeIndex??-1)]||null;
+ const overlay=document.createElement('div');overlay.className='ql-preset-try-overlay';overlay.style.cssText='position:fixed!important;inset:0!important;z-index:2147483647!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:14px!important;background:rgba(0,0,0,.82)!important;pointer-events:auto!important;';
+ const panel=document.createElement('div');panel.style.cssText='display:flex;flex-direction:column;gap:10px;width:min(94vw,620px);max-height:92vh;overflow:auto;padding:16px;border-radius:14px;background:var(--SmartThemeBlurTintColor,#222);color:var(--SmartThemeBodyColor,#fff);';
+ const heading=document.createElement('strong');heading.textContent='试画预设：'+(combo.name||('组合 '+(index+1)));
+ const info=document.createElement('p');info.className='ql-muted';info.textContent='固定使用此预设绑定的画师串：'+(preset?.name||'未使用')+'；Vibe：'+(vibe?.name||'未使用')+'。不会读取取景区当前配置。';
+ const field=(title,placeholder,rows)=>{const label=document.createElement('label');label.style.cssText='display:flex;flex-direction:column;gap:5px;';const span=document.createElement('span');span.textContent=title;const input=document.createElement('textarea');input.rows=rows;input.placeholder=placeholder;input.style.cssText='width:100%;box-sizing:border-box;resize:vertical;';label.append(span,input);return {label,input};};
+ const positive=field('正向补充提示词','角色、动作、服装、场景、构图……',4),negative=field('负向补充提示词','填写这次不希望出现的内容',3);
+ const sizeLabel=document.createElement('label');sizeLabel.textContent='生成尺寸';sizeLabel.style.cssText='display:flex;flex-direction:column;gap:5px;';
+ const size=document.createElement('select');size.style.cssText='width:100%;';size.add(new Option('跟随当前尺寸',''));
+ const sizes=initial.provider==='openai'?[['1024x1024','正方形 · 1024 × 1024'],['1024x1536','竖版 · 1024 × 1536'],['1536x1024','横版 · 1536 × 1024']]:[['832x1216','竖版 · 832 × 1216'],['768x1344','长竖版 · 768 × 1344'],['1024x1024','正方形 · 1024 × 1024'],['1216x832','横版 · 1216 × 832'],['1344x768','宽横版 · 1344 × 768']];sizes.forEach(([v,t])=>size.add(new Option(t,v)));sizeLabel.append(size);
+ const msg=document.createElement('p');msg.className='ql-muted';msg.setAttribute('role','status');
+ const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;';
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='menu_button';cancel.textContent='取消';cancel.onclick=()=>overlay.remove();
+ const draw=document.createElement('button');draw.type='button';draw.className='menu_button';draw.textContent='试画一张';
+ draw.onclick=async()=>{if(draw.disabled)return;draw.disabled=true;draw.textContent='生成中…';msg.textContent='正在使用预设绑定的画师串与 Vibe 生成…';try{const current=cfg(),target=current.combinations?.[index];if(!target)throw new Error('这条预设已不存在。');const resolved=qlResolveWithNames(positive.input.value.trim(),getContext(),p=>resolveCombinationGeneration(p,index,current));resolved.negative=[resolved.negative,negative.input.value.trim()].filter(Boolean).join(', ');const url=await requestImage(resolved.prompt,resolved.negative,resolved.vibe,resolved.naiPromptData||null,null,size.value);overlay.remove();qlShowPresetImage(url,target.name||'预设试画',{comboIndex:index,url});}catch(e){msg.textContent='试画失败：'+(e?.message||e);draw.disabled=false;draw.textContent='重试';}};
+ actions.append(cancel,draw);panel.append(heading,info,positive.label,negative.label,sizeLabel,msg,actions);panel.style.cssText+=';position:relative;z-index:1;pointer-events:auto;';overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove();});(document.body||document.documentElement).append(overlay);if(!overlay.isConnected)throw new Error('试画窗口未能挂载到页面');
+}
 function renderTheater(){
  const host=document.querySelector('#ql-theater-list');
  if(!host)return;
@@ -6249,26 +6268,6 @@ function renderTheater(){
   if(!libHost.hidden)renderEggAvatarLibrary();
  }
 }
-function qlOpenComboTryDialog(index){
- const initial=cfg(),combo=initial.combinations?.[index];if(!combo){status('找不到这条预设组合，请刷新列表后重试。');return;}
- const preset=initial.presets?.[Number(combo.artistIndex??-1)]||null,vibe=initial.vibes?.[Number(combo.vibeIndex??-1)]||null;
- const overlay=document.createElement('div');overlay.className='ql-preset-try-overlay';overlay.style.cssText='position:fixed!important;inset:0!important;z-index:2147483647!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:14px!important;background:rgba(0,0,0,.82)!important;pointer-events:auto!important;';
- const panel=document.createElement('div');panel.style.cssText='display:flex;flex-direction:column;gap:10px;width:min(94vw,620px);max-height:92vh;overflow:auto;padding:16px;border-radius:14px;background:var(--SmartThemeBlurTintColor,#222);color:var(--SmartThemeBodyColor,#fff);';
- const heading=document.createElement('strong');heading.textContent='试画预设：'+(combo.name||('组合 '+(index+1)));
- const info=document.createElement('p');info.className='ql-muted';info.textContent='固定使用此预设绑定的画师串：'+(preset?.name||'未使用')+'；Vibe：'+(vibe?.name||'未使用')+'。不会读取取景区当前配置。';
- const field=(title,placeholder,rows)=>{const label=document.createElement('label');label.style.cssText='display:flex;flex-direction:column;gap:5px;';const span=document.createElement('span');span.textContent=title;const input=document.createElement('textarea');input.rows=rows;input.placeholder=placeholder;input.style.cssText='width:100%;box-sizing:border-box;resize:vertical;';label.append(span,input);return {label,input};};
- const positive=field('正向补充提示词','角色、动作、服装、场景、构图……',4),negative=field('负向补充提示词','填写这次不希望出现的内容',3);
- const sizeLabel=document.createElement('label');sizeLabel.textContent='生成尺寸';sizeLabel.style.cssText='display:flex;flex-direction:column;gap:5px;';
- const size=document.createElement('select');size.style.cssText='width:100%;';size.add(new Option('跟随当前尺寸',''));
- const sizes=initial.provider==='openai'?[['1024x1024','正方形 · 1024 × 1024'],['1024x1536','竖版 · 1024 × 1536'],['1536x1024','横版 · 1536 × 1024']]:[['832x1216','竖版 · 832 × 1216'],['768x1344','长竖版 · 768 × 1344'],['1024x1024','正方形 · 1024 × 1024'],['1216x832','横版 · 1216 × 832'],['1344x768','宽横版 · 1344 × 768']];sizes.forEach(([v,t])=>size.add(new Option(t,v)));sizeLabel.append(size);
- const msg=document.createElement('p');msg.className='ql-muted';msg.setAttribute('role','status');
- const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;';
- const cancel=document.createElement('button');cancel.type='button';cancel.className='menu_button';cancel.textContent='取消';cancel.onclick=()=>overlay.remove();
- const draw=document.createElement('button');draw.type='button';draw.className='menu_button';draw.textContent='试画一张';
- draw.onclick=async()=>{if(draw.disabled)return;draw.disabled=true;draw.textContent='生成中…';msg.textContent='正在使用预设绑定的画师串与 Vibe 生成…';try{const current=cfg(),target=current.combinations?.[index];if(!target)throw new Error('这条预设已不存在。');const resolved=qlResolveWithNames(positive.input.value.trim(),getContext(),p=>resolveCombinationGeneration(p,index,current));resolved.negative=[resolved.negative,negative.input.value.trim()].filter(Boolean).join(', ');const url=await requestImage(resolved.prompt,resolved.negative,resolved.vibe,resolved.naiPromptData||null,null,size.value);overlay.remove();qlShowPresetImage(url,target.name||'预设试画',{comboIndex:index,url});}catch(e){msg.textContent='试画失败：'+(e?.message||e);draw.disabled=false;draw.textContent='重试';}};
- actions.append(cancel,draw);panel.append(heading,info,positive.label,negative.label,sizeLabel,msg,actions);panel.style.cssText+=';position:relative;z-index:1;pointer-events:auto;';overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove();});(document.body||document.documentElement).append(overlay);if(!overlay.isConnected)throw new Error('试画窗口未能挂载到页面');
-}
-
 function renderLibrary(){
  const s=cfg();
  renderViewfinderRoles();
