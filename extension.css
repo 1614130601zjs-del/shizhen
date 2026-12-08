@@ -7263,3 +7263,9 @@ html[data-ql-style="comic"] dialog[data-ql-download-sheet] .ql-download-modal-cl
 #shizhen-panel .ql-vibe-strength-control .ql-vs-row .ql-vibe-strength-heading label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #shizhen-panel .ql-vibe-strength-control .ql-vs-row .ql-vibe-strength-heading>span{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;white-space:nowrap}
 #shizhen-panel .ql-vibe-strength-control .ql-check{display:block;margin:10px 0 4px}
+
+/* 预设名称后的 SVG 放大镜：只在点击时打开头像预览，不占用常驻头像区域。 */
+#shizhen-panel .ql-preset-compact-info>strong{display:inline-block!important;vertical-align:middle!important;max-width:calc(100% - 34px)!important;}
+#shizhen-panel .ql-preset-preview-icon{display:inline-flex!important;align-items:center!important;justify-content:center!important;vertical-align:middle!important;width:25px!important;height:25px!important;margin-left:5px!important;padding:3px!important;border:1px solid var(--ql-border,var(--SmartThemeBorderColor,rgba(127,127,127,.3)))!important;border-radius:7px!important;background:transparent!important;color:var(--ql-text,var(--SmartThemeBodyColor,#333))!important;cursor:pointer!important;}
+#shizhen-panel .ql-preset-preview-icon svg{display:block!important;width:17px!important;height:17px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important;}
+#shizhen-panel .ql-preset-preview-icon:hover{background:color-mix(in srgb,var(--ql-accent,var(--SmartThemeQuoteColor,#8999aa)) 16%,transparent)!important;}
