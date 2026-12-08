@@ -2093,6 +2093,11 @@ function qlRenderVibeArea(){
   if([...gSel.options].some(o=>o.value===old))gSel.value=old;
  }
  try{renderActiveVibes();}catch{}
+ // 预设页「组合编辑器」的 Vibe 下拉(#ql-combo-vibe)只在 renderBindings() 里重建；之前这里只刷新了
+ // 独立配置的下拉(renderActiveVibes)，Vibe 池页新建/批量建组/编码新建分组这几条路径存完组没顺带刷它，
+ // 导致新分组要等切一次库页才会出现在组合编辑器里。这里统一补上，和「加工栏·组装调试」存为分组时
+ // 的刷新范围保持一致。
+ try{if(typeof renderBindings==='function')renderBindings();}catch{}
 }
 // ---- 导入 ----
 function qlVibeEntriesFromItem(item,naiModel){
