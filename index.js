@@ -1220,11 +1220,11 @@ function qlBenchSaveGroup(){
  const name=input.trim()||('新分组 '+(s.vibes.length+1));
  s.vibes.push({id:qlUid(),name,refs:qlBench.refs.map(r=>({poolId:r.poolId,strength:r.strength,informationExtracted:r.informationExtracted})),source:'manual',createdAt:Date.now(),vibeVersion:2,_vibeMigrationVersion:1});
  qlVibeAttach(s);save();
- try{qlRenderVibeArea();}catch{}
- renderActiveVibes();renderBindings();
- // 加工栏新建 Vibe 组后，单独刷新组合编辑器的 Vibe 下拉；renderBindings() 不负责这个控件。
+ // 先更新预设组合编辑器，再执行其他区域渲染，避免后续渲染异常中断这次同步。
  const comboVibe=$('#ql-combo-vibe');
  if(comboVibe){const prior=comboVibe.value;comboVibe.innerHTML='<option value="-1">不使用 Vibe</option>'+s.vibes.map((v,i)=>'<option value="'+i+'">'+esc(v.name||('Vibe '+(i+1)))+'</option>').join('');if([...comboVibe.options].some(o=>o.value===prior))comboVibe.value=prior;}
+ try{qlRenderVibeArea();}catch{}
+ renderActiveVibes();renderBindings();
  renderVibeBench();
  qlBenchStatus('已存为 Vibe 组「'+name+'」，可以在 Vibe 库和组合里选用。');
 }
