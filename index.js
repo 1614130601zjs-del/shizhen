@@ -8150,13 +8150,9 @@ function qlOpenPresetTryDialog(index){
  const configLabel=document.createElement('label');configLabel.style.cssText='display:flex;flex-direction:column;gap:5px;';
  const configTitle=document.createElement('span');configTitle.textContent='Vibe 配置';
  const vibeSelect=document.createElement('select');vibeSelect.style.cssText='width:100%;';
- const activeCombo=settings.activeConfigMode!=='separate'&&Number(settings.activeComboIndex)>=0?settings.combinations[Number(settings.activeComboIndex)]:null;
- const activeVibeIndex=activeCombo?Number(activeCombo.vibeIndex??-1):Number(settings.activeVibeIndex??-1);
  vibeSelect.add(new Option('跟随取景区当前 Vibe','follow'));
  vibeSelect.add(new Option('不使用 Vibe','-1'));
  (settings.vibes||[]).forEach((v,i)=>vibeSelect.add(new Option(v.name||('Vibe '+(i+1)),String(i))));
- vibeSelect.value=String(activeVibeIndex)>=String(-1)?(activeVibeIndex>=0?String(activeVibeIndex):'follow'):'follow';
- // 跟随取景区必须是显式选项，不把当前 Vibe 下标误当作自选项。
  vibeSelect.value='follow';
  configLabel.append(configTitle,vibeSelect);
  const sizeLabel=document.createElement('label');sizeLabel.style.cssText='display:flex;flex-direction:column;gap:5px;';
