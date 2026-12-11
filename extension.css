@@ -396,6 +396,7 @@ html:has(> #ql-overlay:not([hidden])){overflow:hidden}
 #ql-image-cache-modal .ql-cache-accordions summary span{font-size:12px;font-weight:700;}
 #ql-image-cache-modal .ql-cache-accordions summary small{min-width:0;max-width:58%;font-size:10px;font-weight:400;opacity:.62;text-align:right;overflow-wrap:anywhere;}
 #ql-image-cache-modal .ql-cache-accordion-body{padding:0 10px 10px;}
+#ql-image-cache-modal .ql-vibe-detail-breakdown{margin:0 0 8px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.7;background:color-mix(in srgb,var(--ql-accent,var(--SmartThemeQuoteColor,#8999aa)) 8%,transparent);}
 #ql-image-cache-modal .ql-cache-accordion-body label{display:block;margin:8px 0 4px;font-size:11px;opacity:.7;}
 #ql-image-cache-modal .ql-cache-accordion-body pre{max-height:200px;margin:0;padding:10px;border:1px solid var(--ql-cache-border);border-radius:8px;background:rgba(127,127,127,.07);font-size:11px;line-height:1.55;}
 #ql-image-cache-modal .ql-cache-modal-close{min-height:34px;border:1px solid var(--ql-cache-border);border-radius:8px;background:var(--ql-cache-card);}
