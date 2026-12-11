@@ -6090,7 +6090,9 @@ function qlOpenComboTryDialog(index){
  const cleanup=()=>{try{if(overlay.open)overlay.close();}catch{}overlay.remove();};
  const cancel=document.createElement('button');cancel.type='button';cancel.className='menu_button';cancel.textContent='取消';cancel.onclick=cleanup;
  const draw=document.createElement('button');draw.type='button';draw.className='menu_button';draw.textContent='试画一张';
- draw.onclick=async()=>{if(draw.disabled)return;draw.disabled=true;draw.textContent='生成中…';msg.textContent='正在使用预设绑定的画师串与 Vibe 生成…';try{const current=cfg(),target=current.combinations?.[index];if(!target)throw new Error('这条预设已不存在。');const preset=current.presets?.[Number(target.artistIndex??-1)]||null;const resolved=qlResolveWithNames(positive.input.value.trim(),getContext(),p=>resolveCombinationGeneration(p,index,current));resolved.negative=[resolved.negative,negative.input.value.trim()].filter(Boolean).join(', ');const useSize=size.value||(current.provider!=='openai'?(current.naiWidth+'x'+current.naiHeight):current.size);const url=await requestImage(resolved.prompt,resolved.negative,resolved.vibe,resolved.naiPromptData||null,null,size.value);cleanup();qlShowPresetImage(url,target.name||'预设试画',{comboIndex:index,url,prompt:resolved.prompt,basePrompt:positive.input.value.trim(),negative:resolved.negative,preset,vibe:resolved.vibe,size:useSize});}catch(e){msg.textContent='试画失败：'+(e?.message||e);draw.disabled=false;draw.textContent='重试';}};
+ // 出图成功后不再"关掉这个弹窗、再弹一个新的"——她反馈过这样看起来像"弹窗自动消失，不知道成功没有"。
+ // 改成在同一个已经 showModal() 的 dialog 里直接把表单内容换成结果图，全程不关闭/不重开弹窗。
+ draw.onclick=async()=>{if(draw.disabled)return;draw.disabled=true;draw.textContent='生成中…';msg.textContent='正在使用预设绑定的画师串与 Vibe 生成…';try{const current=cfg(),target=current.combinations?.[index];if(!target)throw new Error('这条预设已不存在。');const preset=current.presets?.[Number(target.artistIndex??-1)]||null;const resolved=qlResolveWithNames(positive.input.value.trim(),getContext(),p=>resolveCombinationGeneration(p,index,current));resolved.negative=[resolved.negative,negative.input.value.trim()].filter(Boolean).join(', ');const useSize=size.value||(current.provider!=='openai'?(current.naiWidth+'x'+current.naiHeight):current.size);const url=await requestImage(resolved.prompt,resolved.negative,resolved.vibe,resolved.naiPromptData||null,null,size.value);qlFillPresetTryResult(panel,overlay,cleanup,url,target.name||'预设试画',{comboIndex:index,url,prompt:resolved.prompt,basePrompt:positive.input.value.trim(),negative:resolved.negative,preset,vibe:resolved.vibe,size:useSize});}catch(e){msg.textContent='试画失败：'+(e?.message||e);draw.disabled=false;draw.textContent='重试';}};
  actions.append(cancel,draw);panel.append(heading,info,positive.label,negative.label,sizeLabel,msg,actions);overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)cleanup();});overlay.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
  document.body.append(overlay);
  qlSyncPopupTheme(overlay);
@@ -8162,19 +8164,13 @@ $('#ql-library-image-clear').onclick=()=>{const preview=$('#ql-library-image-pre
 $('#ql-library-prompt-copy').onclick=async()=>{const field=$('#ql-library-prompt-en');const button=$('#ql-library-prompt-copy');const value=field?.value||'';if(!value.trim()){status('画面提示词为空，暂时没有内容可复制。');return;}try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);}else{const area=document.createElement('textarea');area.value=value;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok)throw new Error('浏览器未允许复制');}button.classList.add('is-copied');button.title='已复制画面提示词';button.setAttribute('aria-label','已复制画面提示词');status('已复制画面提示词。');setTimeout(()=>{button.classList.remove('is-copied');button.title='复制画面提示词';button.setAttribute('aria-label','复制画面提示词');},1300);}catch(error){status('复制失败：请长按画面提示词手动复制。');}};
 $('#ql-prompt-save').onclick=()=>{const name=$('#ql-prompt-name').value.trim(),promptZh=$('#ql-library-prompt-zh').value.trim(),promptEn=$('#ql-library-prompt-en').value.trim();if(!name||(!promptZh&&!promptEn)){status('请填写名称，并至少填写中文或英文提示词。');return;}const selectedCategory=$('#ql-prompt-category').value;const customCategory=$('#ql-prompt-category-custom').value.trim();const category=selectedCategory==='自定义'?(customCategory||'其他'):selectedCategory;const edit=$('#ql-prompt-save').dataset.edit;const existing=edit!==undefined?cfg().prompts[Number(edit)]:null;const item={...(existing||{}),id:existing?.id||('prompt-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9)),name,category,promptZh,promptEn,image:$('#ql-library-image-preview')?.dataset.image||'',source:$('#ql-prompt-source')?.value==='other'?'other':'original',sourceNote:$('#ql-prompt-source')?.value==='other'?String($('#ql-prompt-source-note')?.value||'').trim():'',updatedAt:Date.now()};if(edit!==undefined){cfg().prompts[Number(edit)]={...cfg().prompts[Number(edit)],...item};delete $('#ql-prompt-save').dataset.edit;$('#ql-prompt-save').textContent='保存提示词';}else cfg().prompts.unshift(item);cfg().prompts=cfg().prompts.slice(0,200);save();$('#ql-prompt-editor').hidden=true;$('#ql-prompt-add').hidden=false;$('#ql-prompt-name').value='';$('#ql-library-prompt-zh').value='';$('#ql-library-prompt-en').value='';$('#ql-library-image-preview').dataset.image='';$('#ql-library-image-preview').innerHTML='<span class="ql-muted">尚未添加预览图</span>';$('#ql-library-image-file').value='';qlSetPromptSourceFields('original','');delete $('#ql-prompt-save').dataset.edit;$('#ql-prompt-save').textContent='保存提示词';renderLibrary();status('提示词已保存。');};
 $('#ql-character-card').onchange=()=>{if($('#ql-character-save').dataset.edit!==undefined)return;activeCharacterCardKey=$('#ql-character-card').value||'';characterLibraryStarted=false;$('#ql-character-editor').hidden=true;$('#ql-character-name').readOnly=false;renderLibrary();$('#ql-character-status').textContent=activeCharacterCardKey==='__user__'?'已选择用户外貌，点击「开始编辑」查看外貌词。':activeCharacterCardKey?'已选择角色卡，点击「开始编辑」查看词条。':'请选择一张角色卡或「用户外貌」。';};
-function qlShowPresetImage(src,title='预设头像',draft=null){
- document.querySelector('.ql-preset-image-overlay')?.remove();
- // 同样改用原生 dialog+showModal() 走 Top Layer：之前是普通 fixed div，z-index 还比试画弹窗
- // 本身更低，一样会被插件主面板(#ql-overlay)的层叠上下文压住——这正是试画完"弹窗消失、
- // 什么也没看到"的原因（试画弹窗关闭后紧接着弹出的这个结果预览，同样被压没了）。
- const ov=document.createElement('dialog');ov.className='ql-preset-image-overlay';ov.setAttribute('aria-label',title);
- ov.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:18px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);overflow:auto;overscroll-behavior:contain;color:inherit;';
- const panel=document.createElement('div');panel.style.cssText='position:relative;display:flex;flex-direction:column;gap:12px;max-width:min(92vw,760px);max-height:92dvh;padding:14px;border-radius:14px;background:var(--SmartThemeBlurTintColor, #222);color:var(--SmartThemeBodyColor, #fff);overflow:auto;';
+// 预设试画结果的共用内容（图+"存到底片"/"设为头像"/关闭）：qlShowPresetImage 单独弹一个
+// dialog 时用；qlFillPresetTryResult 在试画弹窗本体里原地换内容时也用同一份，避免两边分叉。
+function qlBuildPresetResultBody(src,title,draft,cleanup){
  const heading=document.createElement('strong');heading.textContent=title;
  const img=document.createElement('img');img.src=src;img.alt=title;img.style.cssText='display:block;max-width:100%;max-height:72vh;object-fit:contain;border-radius:8px;';
  const msg=document.createElement('p');msg.className='ql-muted';msg.setAttribute('role','status');msg.style.cssText='margin:0;';
  const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
- const cleanup=()=>{try{if(ov.open)ov.close();}catch{}ov.remove();};
  const close=document.createElement('button');close.type='button';close.className='menu_button';close.textContent='关闭';close.onclick=cleanup;actions.append(close);
  if(draft&&draft.prompt){
   // 和角色词条库「原地试画」的"存到底片"对齐：预设试画默认不占底片位置，满意了再手动存。
@@ -8183,7 +8179,24 @@ function qlShowPresetImage(src,title='预设头像',draft=null){
   actions.prepend(keep);
  }
  if(draft){const set=document.createElement('button');set.type='button';set.className='menu_button';set.textContent='设为头像';set.onclick=async()=>{if(set.disabled)return;set.disabled=true;set.textContent='保存中…';try{const p=cfg().combinations[draft.comboIndex];if(!p)throw new Error('这条预设已不存在。');const thumb=await qlThumbFromSrc(draft.url);p.avatar=await persistImageToTavern(thumb,'combo-avatar-'+(p.id||draft.comboIndex));p.avatarUpdatedAt=Date.now();save();renderLibrary();status('已将试画结果设为「'+(p.name||'预设')+'」的头像。');}catch(error){set.disabled=false;set.textContent='设为头像';status('头像保存失败：'+(error?.message||error));}};actions.prepend(set);}
- panel.append(heading,img,msg,actions);ov.append(panel);ov.addEventListener('click',e=>{if(e.target===ov)cleanup();});ov.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
+ return [heading,img,msg,actions];
+}
+// 试画弹窗出图成功后，原地把表单换成结果（不关旧弹窗再开新弹窗，避免看起来像"自动消失"）。
+function qlFillPresetTryResult(panel,overlay,cleanup,src,title,draft){
+ panel.innerHTML='';
+ panel.append(...qlBuildPresetResultBody(src,title,draft,cleanup));
+}
+function qlShowPresetImage(src,title='预设头像',draft=null){
+ document.querySelector('.ql-preset-image-overlay')?.remove();
+ // 同样改用原生 dialog+showModal() 走 Top Layer：之前是普通 fixed div，z-index 还比试画弹窗
+ // 本身更低，一样会被插件主面板(#ql-overlay)的层叠上下文压住——这正是试画完"弹窗消失、
+ // 什么也没看到"的原因（试画弹窗关闭后紧接着弹出的这个结果预览，同样被压没了）。
+ const ov=document.createElement('dialog');ov.className='ql-preset-image-overlay';ov.setAttribute('aria-label',title);
+ ov.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:18px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);overflow:auto;overscroll-behavior:contain;color:inherit;';
+ const panel=document.createElement('div');panel.style.cssText='position:relative;display:flex;flex-direction:column;gap:12px;max-width:min(92vw,760px);max-height:92dvh;padding:14px;border-radius:14px;background:var(--SmartThemeBlurTintColor, #222);color:var(--SmartThemeBodyColor, #fff);overflow:auto;';
+ const cleanup=()=>{try{if(ov.open)ov.close();}catch{}ov.remove();};
+ panel.append(...qlBuildPresetResultBody(src,title,draft,cleanup));
+ ov.append(panel);ov.addEventListener('click',e=>{if(e.target===ov)cleanup();});ov.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
  document.body.append(ov);
  qlSyncPopupTheme(ov);
  if(typeof ov.showModal==='function')ov.showModal();else ov.setAttribute('open','');
