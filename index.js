@@ -1735,6 +1735,12 @@ function qlReplaceCharacterNames(prompt,context=getContext(),opts={}){
   if(used.has(hit.e))continue;
   used.add(hit.e);
   const text=qlApplyConditional(qlEffectiveAppearance(hit.e),extras.join(', ')+', '+globalCtx).trim().replace(/[,，\s]+$/,'');
+  // 世界书让模型"判定成A类/甲类后只写名字，外貌交给插件注入"，但模型经常听不进去——自检链里判完
+  // 类型，写正文tag时又习惯性地把这个角色的外貌（发色/瞳色等）在名字后面重新写一遍，跟马上要注入的
+  // text 完全重复。不指望模型完全听话，这里兜底去重：按去标点大小写后逐条比对 extras 和 text，
+  // 撞上的直接从 extras 里丢掉，服装/表情/动作这些非外貌词不受影响。
+  const appearanceTagSet=new Set(qlSplitTags(text).map(t=>qlNormName(qlParseNameTag(t).core)).filter(Boolean));
+  if(appearanceTagSet.size)extras=extras.filter(x=>!appearanceTagSet.has(qlNormName(qlParseNameTag(x).core)));
   const body=[wrap(text,weight),...extras].filter(Boolean).join(', ');
   const gender=qlDetectGender(hit.e);
   const person={named:true,key:String(hit.e.name).split('|')[0].trim(),body,text,weight,extras,gender,slot:inline.length};
