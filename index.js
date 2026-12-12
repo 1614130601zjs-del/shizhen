@@ -6069,35 +6069,55 @@ function qlTcBind(){
 }
 // 小剧场：收藏图片时顺手存下来的标题/彩蛋聊天室快照列表。直接复用 qlMakeTitleBadge/qlBuildEggChat
 // 这两个正文里已经在用、经过验证的组件来画，不用另起一套渲染逻辑，重 Roll 过后也能在这原样回看。
-function qlOpenComboTryDialog(index){
- const initial=cfg(),combo=initial.combinations?.[index];if(!combo){status('找不到这条预设组合，请刷新列表后重试。');return;}
- const preset=initial.presets?.[Number(combo.artistIndex??-1)]||null,vibe=initial.vibes?.[Number(combo.vibeIndex??-1)]||null;
- // 用原生 dialog.showModal() 挂进浏览器 Top Layer（和下载面板/取景区灯箱同一套做法）：
- // 普通 fixed + 极大 z-index 的 div 仍可能被插件主面板(#ql-overlay)自己的层叠上下文压住，
- // 只露出一角——这正是她反馈"弹窗只能看到一小部分"的原因。
- const overlay=document.createElement('dialog');overlay.className='ql-preset-try-overlay';overlay.setAttribute('aria-label','试画预设');
- overlay.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:14px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);overflow:auto;overscroll-behavior:contain;color:inherit;';
- const panel=document.createElement('div');panel.style.cssText='display:flex;flex-direction:column;gap:10px;width:min(94vw,620px);max-height:92dvh;overflow:auto;padding:16px;border-radius:14px;background:var(--SmartThemeBlurTintColor,#222);color:var(--SmartThemeBodyColor,#fff);';
- const heading=document.createElement('strong');heading.textContent='试画预设：'+(combo.name||('组合 '+(index+1)));
- const info=document.createElement('p');info.className='ql-muted';info.textContent='固定使用此预设绑定的画师串：'+(preset?.name||'未使用')+'；Vibe：'+(vibe?.name||'未使用')+'。不会读取取景区当前配置。';
- const field=(title,placeholder,rows)=>{const label=document.createElement('label');label.style.cssText='display:flex;flex-direction:column;gap:5px;';const span=document.createElement('span');span.textContent=title;const input=document.createElement('textarea');input.rows=rows;input.placeholder=placeholder;input.style.cssText='width:100%;box-sizing:border-box;resize:vertical;';label.append(span,input);return {label,input};};
- const positive=field('正向补充提示词','角色、动作、服装、场景、构图……',4),negative=field('负向补充提示词','填写这次不希望出现的内容',3);
- const sizeLabel=document.createElement('label');sizeLabel.textContent='生成尺寸';sizeLabel.style.cssText='display:flex;flex-direction:column;gap:5px;';
- const size=document.createElement('select');size.style.cssText='width:100%;';size.add(new Option('跟随当前尺寸',''));
- const sizes=initial.provider==='openai'?[['1024x1024','正方形 · 1024 × 1024'],['1024x1536','竖版 · 1024 × 1536'],['1536x1024','横版 · 1536 × 1024']]:[['832x1216','竖版 · 832 × 1216'],['768x1344','长竖版 · 768 × 1344'],['1024x1024','正方形 · 1024 × 1024'],['1216x832','横版 · 1216 × 832'],['1344x768','宽横版 · 1344 × 768']];sizes.forEach(([v,t])=>size.add(new Option(t,v)));sizeLabel.append(size);
- const msg=document.createElement('p');msg.className='ql-muted';msg.setAttribute('role','status');
- const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;';
- const cleanup=()=>{try{if(overlay.open)overlay.close();}catch{}overlay.remove();};
- const cancel=document.createElement('button');cancel.type='button';cancel.className='menu_button';cancel.textContent='取消';cancel.onclick=cleanup;
- const draw=document.createElement('button');draw.type='button';draw.className='menu_button';draw.textContent='试画一张';
- // 出图成功后不再"关掉这个弹窗、再弹一个新的"——她反馈过这样看起来像"弹窗自动消失，不知道成功没有"。
- // 改成在同一个已经 showModal() 的 dialog 里直接把表单内容换成结果图，全程不关闭/不重开弹窗。
- draw.onclick=async()=>{if(draw.disabled)return;draw.disabled=true;draw.textContent='生成中…';msg.textContent='正在使用预设绑定的画师串与 Vibe 生成…';try{const current=cfg(),target=current.combinations?.[index];if(!target)throw new Error('这条预设已不存在。');const preset=current.presets?.[Number(target.artistIndex??-1)]||null;const resolved=qlResolveWithNames(positive.input.value.trim(),getContext(),p=>resolveCombinationGeneration(p,index,current));resolved.negative=[resolved.negative,negative.input.value.trim()].filter(Boolean).join(', ');const useSize=size.value||(current.provider!=='openai'?(current.naiWidth+'x'+current.naiHeight):current.size);const url=await requestImage(resolved.prompt,resolved.negative,resolved.vibe,resolved.naiPromptData||null,null,size.value);qlFillPresetTryResult(panel,overlay,cleanup,url,target.name||'预设试画',{comboIndex:index,url,prompt:resolved.prompt,basePrompt:positive.input.value.trim(),negative:resolved.negative,preset,vibe:resolved.vibe,size:useSize});}catch(e){msg.textContent='试画失败：'+(e?.message||e);draw.disabled=false;draw.textContent='重试';}};
- actions.append(cancel,draw);panel.append(heading,info,positive.label,negative.label,sizeLabel,msg,actions);overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay)cleanup();});overlay.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
- document.body.append(overlay);
- qlSyncPopupTheme(overlay);
- if(typeof overlay.showModal==='function')overlay.showModal();else overlay.setAttribute('open','');
- if(!overlay.isConnected)throw new Error('试画窗口未能挂载到页面');
+// 预设「组合编辑器」的试画：不用弹窗（折腾过两轮层级问题，而且关掉旧弹窗再开新弹窗看起来
+// 像"自动消失"），改成和角色词条库"原地试画"一样的做法——点一下在这一行下面直接展开一块区域，
+// 核心生成逻辑（qlResolveWithNames + resolveCombinationGeneration + requestImage）完全不变。
+function qlToggleComboTryBox(index,box){
+ if(!box)return;
+ const willOpen=box.hidden;
+ document.querySelectorAll('.ql-combo-try-box').forEach(b=>{if(b!==box)b.hidden=true;});
+ box.hidden=!willOpen;
+ if(!willOpen)return;
+ if(box.dataset.bound==='1'){box.scrollIntoView({behavior:'smooth',block:'nearest'});return;}
+ box.dataset.bound='1';
+ const initial=cfg();
+ const pos=box.querySelector('.ql-combo-try-pos'),neg=box.querySelector('.ql-combo-try-neg'),sizeSel=box.querySelector('.ql-combo-try-size'),draw=box.querySelector('.ql-combo-try-draw'),msg=box.querySelector('.ql-combo-try-status'),img=box.querySelector('.ql-combo-try-img'),actions=box.querySelector('.ql-combo-try-actions'),saveBtn=box.querySelector('.ql-combo-try-save'),avatarBtn=box.querySelector('.ql-combo-try-avatar');
+ const sizes=initial.provider==='openai'?[['1024x1024','正方形 · 1024 × 1024'],['1024x1536','竖版 · 1024 × 1536'],['1536x1024','横版 · 1536 × 1024']]:[['832x1216','竖版 · 832 × 1216'],['768x1344','长竖版 · 768 × 1344'],['1024x1024','正方形 · 1024 × 1024'],['1216x832','横版 · 1216 × 832'],['1344x768','宽横版 · 1344 × 768']];sizes.forEach(([v,t])=>sizeSel.add(new Option(t,v)));
+ let lastTry=null;
+ draw.onclick=async()=>{
+  if(draw.disabled)return;draw.disabled=true;draw.textContent='生成中…';msg.textContent='正在使用预设绑定的画师串与 Vibe 生成…';actions.hidden=true;
+  try{
+   const current=cfg(),target=current.combinations?.[index];if(!target)throw new Error('这条预设已不存在，请刷新列表后重试。');
+   const preset=current.presets?.[Number(target.artistIndex??-1)]||null;
+   const resolved=qlResolveWithNames(pos.value.trim(),getContext(),p=>resolveCombinationGeneration(p,index,current));
+   resolved.negative=[resolved.negative,neg.value.trim()].filter(Boolean).join(', ');
+   const useSize=sizeSel.value||(current.provider!=='openai'?(current.naiWidth+'x'+current.naiHeight):current.size);
+   const url=await requestImage(resolved.prompt,resolved.negative,resolved.vibe,resolved.naiPromptData||null,null,sizeSel.value);
+   img.src=url;img.hidden=false;actions.hidden=false;saveBtn.disabled=false;saveBtn.textContent='存到底片';
+   lastTry={url,comboIndex:index,prompt:resolved.prompt,basePrompt:pos.value.trim(),negative:resolved.negative,preset,vibe:resolved.vibe,size:useSize,saved:false};
+   msg.textContent='试画完成（还没存）。满意的话可以存到底片，或设为这条预设的头像；不满意改改提示词再点一次。';
+  }catch(e){msg.textContent='试画失败：'+(e?.message||e);}
+  finally{draw.disabled=false;draw.textContent='试画一张';}
+ };
+ saveBtn.onclick=async()=>{
+  const t=lastTry;if(!t)return;if(t.saved){msg.textContent='这张已经存过了。';return;}
+  saveBtn.disabled=true;saveBtn.textContent='保存中…';
+  try{
+   const c=cfg(),stored=await persistImageToTavern(t.url,'combo-try-'+Date.now());
+   c.records.unshift({at:Date.now(),source:'preset-try',collection:'cache',prompt:t.prompt,basePrompt:t.basePrompt||'',negative:qlWithExtraNeg(t.negative||'',c),provider:c.provider,model:c.provider!=='openai'?c.naiModel:c.model,size:t.size||(c.provider!=='openai'?(c.naiWidth+'x'+c.naiHeight):c.size),dataUrl:stored,preset:t.preset?{name:t.preset.name||'',positive:t.preset.positive||'',negative:t.preset.negative||''}:null,vibe:t.vibe?{name:t.vibe.name||'',entries:(t.vibe.entries||[]).map(entry=>({name:entry.name||'',strength:entry.strength??0.6,informationExtracted:entry.informationExtracted??1,identifier:entry.identifier||entry.raw?.identifier||'',type:entry.type||entry.raw?.type||'image'}))}:null});
+   save();t.saved=true;saveBtn.textContent='已存到底片';msg.textContent='已存到底片，可以在底片列表里查看。';try{history();}catch{}
+  }catch(error){saveBtn.disabled=false;saveBtn.textContent='存到底片';msg.textContent='保存失败：'+(error?.message||error);}
+ };
+ avatarBtn.onclick=async()=>{
+  const t=lastTry;if(!t)return;
+  avatarBtn.disabled=true;avatarBtn.textContent='保存中…';
+  try{
+   const p=cfg().combinations[t.comboIndex];if(!p)throw new Error('这条预设已不存在。');
+   const thumb=await qlThumbFromSrc(t.url);p.avatar=await persistImageToTavern(thumb,'combo-avatar-'+(p.id||t.comboIndex));p.avatarUpdatedAt=Date.now();save();renderLibrary();
+   msg.textContent='已将试画结果设为「'+(p.name||'预设')+'」的头像。';
+  }catch(error){msg.textContent='头像保存失败：'+(error?.message||error);}
+  finally{avatarBtn.disabled=false;avatarBtn.textContent='设为头像';}
+ };
 }
 function renderTheater(){
  const host=document.querySelector('#ql-theater-list');
@@ -6352,14 +6372,14 @@ function renderLibrary(){
    $('#ql-character-editor').scrollIntoView({behavior:'smooth',block:'start'});
   }));
  }
- if(presets){const batch=$('#ql-presets-batch');if(batch)batch.hidden=!presetBatchMode;const presetsCount=$('#ql-presets-list-count');if(presetsCount)presetsCount.textContent='（共 '+(s.presets||[]).length+' 条）';presets.innerHTML=(s.presets||[]).map((p,i)=>'<div class="ql-record ql-preset-compact'+(presetBatchMode?' ql-preset-selectable':'')+(selectedPresets.has(i)?' is-selected':'')+'" data-preset-card="'+i+'" '+(presetBatchMode?'role="button" tabindex="0" aria-pressed="'+String(selectedPresets.has(i))+'"':'')+'><div class="ql-preset-compact-info"><strong>'+esc(p.name||('画师串 '+(i+1)))+'</strong><p class="ql-muted">正向 '+(p.positive?'已设置':'空')+' · 负向 '+(p.negative?'已设置':'未设置')+'</p></div>'+(presetBatchMode?'':'<div class="ql-preset-compact-actions"><button type="button" class="menu_button" data-preset-edit="'+i+'">编辑</button><button type="button" class="menu_button" data-preset-delete="'+i+'">删除</button></div>')+'</div>').join('')||'<p class="ql-muted">暂无画师串。</p>';presets.querySelectorAll('[data-preset-card]').forEach(card=>{const toggle=()=>{if(!presetBatchMode)return;const i=Number(card.dataset.presetCard);if(selectedPresets.has(i))selectedPresets.delete(i);else selectedPresets.add(i);renderLibrary();};card.addEventListener('click',event=>{if(!presetBatchMode||event.target.closest('button'))return;toggle();});card.addEventListener('keydown',event=>{if(!presetBatchMode||!['Enter',' '].includes(event.key))return;event.preventDefault();toggle();});});}
+ if(presets){const batch=$('#ql-presets-batch');if(batch)batch.hidden=!presetBatchMode;const presetsCount=$('#ql-presets-list-count');if(presetsCount)presetsCount.textContent='（共 '+(s.presets||[]).length+' 条）';presets.innerHTML=(s.presets||[]).map((p,i)=>'<div class="ql-record ql-preset-compact'+(presetBatchMode?' ql-preset-selectable':'')+(selectedPresets.has(i)?' is-selected':'')+'" data-preset-card="'+i+'" '+(presetBatchMode?'role="button" tabindex="0" aria-pressed="'+String(selectedPresets.has(i))+'"':'')+'><div class="ql-preset-compact-info"><strong>'+esc(p.name||('画师串 '+(i+1)))+'</strong><p class="ql-muted">正向 '+(p.positive?'已设置':'空')+' · 负向 '+(p.negative?'已设置':'未设置')+'</p></div>'+(presetBatchMode?'':'<div class="ql-preset-compact-actions"><button type="button" class="menu_button" data-preset-edit="'+i+'">编辑</button><button type="button" class="menu_button" data-preset-duplicate="'+i+'">复制</button><button type="button" class="menu_button" data-preset-delete="'+i+'">删除</button></div>')+'</div>').join('')||'<p class="ql-muted">暂无画师串。</p>';presets.querySelectorAll('[data-preset-card]').forEach(card=>{const toggle=()=>{if(!presetBatchMode)return;const i=Number(card.dataset.presetCard);if(selectedPresets.has(i))selectedPresets.delete(i);else selectedPresets.add(i);renderLibrary();};card.addEventListener('click',event=>{if(!presetBatchMode||event.target.closest('button'))return;toggle();});card.addEventListener('keydown',event=>{if(!presetBatchMode||!['Enter',' '].includes(event.key))return;event.preventDefault();toggle();});});}
  const editorSelect=$('#ql-preset-edit-select');
  if(editorSelect){const old=editorSelect.value;editorSelect.innerHTML='<option value="">画师串名称</option>'+(s.presets||[]).map((p,i)=>'<option value="'+i+'">'+esc(p.name||('画师串 '+(i+1)))+'</option>').join('');if(old!==''&&s.presets[Number(old)])editorSelect.value=old;}
  qlRenderVibeArea();
  renderActiveVibes();renderActivePresets();renderActiveArtists();renderActiveConfigMode();renderBindings();
  const fillCombos=()=>{const a=$('#ql-combo-artist'),v=$('#ql-combo-vibe'),b=$('#ql-bind-preset');if(a){const old=a.value;a.innerHTML='<option value="-1">不使用画师串</option>'+s.presets.map((x,i)=>'<option value="'+i+'">'+esc(x.name||('画师串 '+(i+1)))+'</option>').join('');if([...a.options].some(o=>o.value===old))a.value=old;}if(v){const old=v.value;v.innerHTML='<option value="-1">不使用 Vibe</option>'+s.vibes.map((x,i)=>'<option value="'+i+'">'+esc(x.name||('Vibe '+(i+1)))+'</option>').join('');if([...v.options].some(o=>o.value===old))v.value=old;}if(b){const old=b.value;b.innerHTML='<option value="-1">跟随通用预设</option>'+s.combinations.map((x,i)=>'<option value="'+i+'">'+esc(x.name||('组合 '+(i+1)))+'</option>').join('');if([...b.options].some(o=>o.value===old))b.value=old;}};
- fillCombos();const comboHost=$('#ql-combos-list');if(comboHost){comboHost.innerHTML=s.combinations.map((x,i)=>'<div class="ql-combo-record"><div class="ql-combo-record-head"><strong>'+esc(x.name||('组合 '+(i+1)))+'</strong><button type="button" class="ql-preset-preview-icon" data-combo-preview="'+i+'" aria-label="预览头像" title="预览头像"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></button></div><div class="ql-combo-materials"><div class="ql-combo-material"><span>画师串</span>'+esc(s.presets[x.artistIndex]?.name||'未使用')+'</div><div class="ql-combo-material"><span>VIBE</span>'+esc(s.vibes[x.vibeIndex]?.name||'未使用')+'</div></div><div class="ql-row"><button type="button" class="menu_button" data-combo-edit="'+i+'">编辑</button><button type="button" class="menu_button" data-combo-delete="'+i+'">删除</button><button type="button" class="menu_button" data-combo-try="'+i+'">试画</button></div></div>').join('')||'<p class="ql-muted">暂无组合。</p>';comboHost.querySelectorAll('[data-combo-edit]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.comboEdit),x=s.combinations[i];refreshComboVibeOptions();$('#ql-combo-name').value=x.name||'';$('#ql-combo-artist').value=String(x.artistIndex??-1);$('#ql-combo-vibe').value=String(x.vibeIndex??-1);$('#ql-combo-editor').hidden=false;$('#ql-combo-save').dataset.edit=String(i);$('#ql-combo-save').textContent='保存修改';$('#ql-combo-editor').scrollIntoView({behavior:'smooth',block:'nearest'});});comboHost.querySelectorAll('[data-combo-delete]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.comboDelete);s.combinations.splice(i,1);qlShiftComboRefs(s,n=>n===i?-1:(n>i?n-1:n));save();renderLibrary();renderBindings();renderActivePresets();});
- comboHost.querySelectorAll('[data-combo-try]').forEach(button=>{button.onclick=event=>{event.preventDefault();event.stopPropagation();const index=Number(button.getAttribute('data-combo-try'));try{qlOpenComboTryDialog(index);}catch(error){console.error('[拾帧] 打开预设试画窗口失败',error);status('打开试画窗口失败：'+(error?.message||error));}};});
+ fillCombos();const comboHost=$('#ql-combos-list');if(comboHost){comboHost.innerHTML=s.combinations.map((x,i)=>'<div class="ql-combo-record"><div class="ql-combo-record-head"><strong>'+esc(x.name||('组合 '+(i+1)))+'</strong><button type="button" class="ql-preset-preview-icon" data-combo-preview="'+i+'" aria-label="预览头像" title="预览头像"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 5 5"/></svg></button></div><div class="ql-combo-materials"><div class="ql-combo-material"><span>画师串</span>'+esc(s.presets[x.artistIndex]?.name||'未使用')+'</div><div class="ql-combo-material"><span>VIBE</span>'+esc(s.vibes[x.vibeIndex]?.name||'未使用')+'</div></div><div class="ql-row"><button type="button" class="menu_button" data-combo-edit="'+i+'">编辑</button><button type="button" class="menu_button" data-combo-delete="'+i+'">删除</button><button type="button" class="menu_button" data-combo-try="'+i+'">试画</button></div><div class="ql-card-sub ql-combo-try-box" data-combo-try-box="'+i+'" hidden><label>正向补充提示词</label><textarea class="ql-combo-try-pos" rows="3" placeholder="角色、动作、服装、场景、构图……"></textarea><label>负向补充提示词</label><textarea class="ql-combo-try-neg" rows="2" placeholder="这次不希望出现的内容"></textarea><label>生成尺寸</label><select class="ql-combo-try-size"><option value="">跟随当前尺寸</option></select><button type="button" class="menu_button ql-combo-try-draw">试画一张</button><p class="ql-muted ql-combo-try-status" role="status">固定使用这条预设绑定的画师串与 Vibe，不会读取取景区当前配置；出图后不会自动存底片。</p><img class="ql-combo-try-img" alt="" hidden style="max-width:100%;border-radius:10px"><div class="ql-row ql-combo-try-actions" hidden><button type="button" class="menu_button ql-combo-try-save">存到底片</button><button type="button" class="menu_button ql-combo-try-avatar">设为头像</button></div></div></div>').join('')||'<p class="ql-muted">暂无组合。</p>';comboHost.querySelectorAll('[data-combo-edit]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.comboEdit),x=s.combinations[i];refreshComboVibeOptions();$('#ql-combo-name').value=x.name||'';$('#ql-combo-artist').value=String(x.artistIndex??-1);$('#ql-combo-vibe').value=String(x.vibeIndex??-1);$('#ql-combo-editor').hidden=false;$('#ql-combo-save').dataset.edit=String(i);$('#ql-combo-save').textContent='保存修改';$('#ql-combo-editor').scrollIntoView({behavior:'smooth',block:'nearest'});});comboHost.querySelectorAll('[data-combo-delete]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.comboDelete);s.combinations.splice(i,1);qlShiftComboRefs(s,n=>n===i?-1:(n>i?n-1:n));save();renderLibrary();renderBindings();renderActivePresets();});
+ comboHost.querySelectorAll('[data-combo-try]').forEach(button=>{button.onclick=event=>{event.preventDefault();event.stopPropagation();const index=Number(button.getAttribute('data-combo-try'));const box=comboHost.querySelector('[data-combo-try-box="'+index+'"]');try{qlToggleComboTryBox(index,box);}catch(error){console.error('[拾帧] 展开预设试画区域失败',error);status('展开试画区域失败：'+(error?.message||error));}};});
  comboHost.querySelectorAll('[data-combo-preview]').forEach(b=>b.onclick=()=>{const x=s.combinations[Number(b.dataset.comboPreview)];if(!x)return;if(!x.avatar){status('这条预设还没有头像，请先试画并设为头像。');return;}qlShowPresetImage(x.avatar,x.name||'预设头像');});}
  prompts?.querySelectorAll('[data-prompt-select]').forEach(b=>b.onchange=()=>{const i=Number(b.dataset.promptSelect);if(b.checked)selectedPrompts.add(i);else selectedPrompts.delete(i);b.closest('.ql-bulk-check')?.classList.toggle('is-checked',b.checked);b.closest('.ql-record,.ql-library-record,article,li')?.classList.toggle('is-selected',b.checked);});
  prompts?.querySelectorAll('[data-prompt-roll]').forEach(b=>b.onclick=()=>{const p=s.prompts[+b.dataset.promptRoll];$('#ql-prompt').value=String(p.promptEn||p.prompt||'');s.activePromptEntryId=p.id||null;s.activePromptEntryAppliedAt=Date.now();s.viewfinderPromptUnlinked=false;save();read();syncViewfinderAlbumTargets();$('#shizhen-panel .ql-tab[data-page="generate"]')?.click();status('已应用提示词：'+p.name+'。生成的图片会归入这条提示词的图集。');});
@@ -7610,8 +7630,17 @@ $('#ql-fast-nai-model').onchange=()=>{
  qlSaveNaiModelParams(s,oldModel);
  s.naiModel=newModel;
  qlApplyNaiModelParams(s,newModel);
+ // 切到 V5 后「独立配置」默认不使用 Vibe：V5 Full 本来就不支持 Vibe，V5 Curated 虽然支持但她习惯上都是手动关掉，
+ // 不然每次切完模型都要再去把 Vibe 选成「不使用」。只动独立配置（activeVibeIndex），组合里绑定的 Vibe 不受影响。
+ const switchedToV5=/^nai-diffusion-5-/i.test(newModel)&&!/^nai-diffusion-5-/i.test(oldModel);
+ let vibeResetNote='';
+ if(switchedToV5&&s.activeConfigMode==='separate'&&Number(s.activeVibeIndex)>=0){
+  s.activeVibeIndex=-1;
+  try{renderActiveVibes();}catch{}
+  vibeResetNote='；独立配置里的 Vibe 已自动改回「不使用」';
+ }
  save();
- status('已切换到 '+($('#ql-fast-nai-model').selectedOptions[0]?.textContent||newModel)+'，对应的步数 / CFG / 采样器等参数已自动套用。');
+ status('已切换到 '+($('#ql-fast-nai-model').selectedOptions[0]?.textContent||newModel)+'，对应的步数 / CFG / 采样器等参数已自动套用'+vibeResetNote+'。');
 };{const rows=$('#ql-viewfinder-vibe-rows');if(rows){rows.addEventListener('input',event=>{const input=event.target.closest('input[data-vs-pool]');if(!input)return;saveViewfinderVibeStrength(input.dataset.vsPool,input.value);const out=input.closest('.ql-vs-row')?.querySelector('strong');if(out)out.textContent=Number(input.value).toFixed(2);});rows.addEventListener('change',()=>renderViewfinderVibeStrength());}}$('#ql-viewfinder-vibe-reset')?.addEventListener('click',resetViewfinderVibeStrength);$('#ql-viewfinder-save-combo')?.addEventListener('click',qlSaveSeparateAsCombo);{const card=$('#ql-vibe-strength-card');if(card){
  card.querySelectorAll('[data-bench-mode]').forEach(b=>b.addEventListener('click',()=>qlBenchSetMode(b.dataset.benchMode)));
  card.addEventListener('toggle',()=>{if(card.open&&qlBench.mode==='b')renderVibeBench();else{const n=$('#ql-bench-note');if(n)n.textContent='';}});
@@ -8166,37 +8195,19 @@ $('#ql-prompt-save').onclick=()=>{const name=$('#ql-prompt-name').value.trim(),p
 $('#ql-character-card').onchange=()=>{if($('#ql-character-save').dataset.edit!==undefined)return;activeCharacterCardKey=$('#ql-character-card').value||'';characterLibraryStarted=false;$('#ql-character-editor').hidden=true;$('#ql-character-name').readOnly=false;renderLibrary();$('#ql-character-status').textContent=activeCharacterCardKey==='__user__'?'已选择用户外貌，点击「开始编辑」查看外貌词。':activeCharacterCardKey?'已选择角色卡，点击「开始编辑」查看词条。':'请选择一张角色卡或「用户外貌」。';};
 // 预设试画结果的共用内容（图+"存到底片"/"设为头像"/关闭）：qlShowPresetImage 单独弹一个
 // dialog 时用；qlFillPresetTryResult 在试画弹窗本体里原地换内容时也用同一份，避免两边分叉。
-function qlBuildPresetResultBody(src,title,draft,cleanup){
- const heading=document.createElement('strong');heading.textContent=title;
- const img=document.createElement('img');img.src=src;img.alt=title;img.style.cssText='display:block;max-width:100%;max-height:72vh;object-fit:contain;border-radius:8px;';
- const msg=document.createElement('p');msg.className='ql-muted';msg.setAttribute('role','status');msg.style.cssText='margin:0;';
- const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
- const close=document.createElement('button');close.type='button';close.className='menu_button';close.textContent='关闭';close.onclick=cleanup;actions.append(close);
- if(draft&&draft.prompt){
-  // 和角色词条库「原地试画」的"存到底片"对齐：预设试画默认不占底片位置，满意了再手动存。
-  const keep=document.createElement('button');keep.type='button';keep.className='menu_button';keep.textContent='存到底片';
-  keep.onclick=async()=>{if(keep.disabled)return;keep.disabled=true;keep.textContent='保存中…';try{const c=cfg(),stored=await persistImageToTavern(draft.url,'combo-try-'+Date.now());c.records.unshift({at:Date.now(),source:'preset-try',collection:'cache',prompt:draft.prompt,basePrompt:draft.basePrompt||'',negative:qlWithExtraNeg(draft.negative||'',c),provider:c.provider,model:c.provider!=='openai'?c.naiModel:c.model,size:draft.size||(c.provider!=='openai'?(c.naiWidth+'x'+c.naiHeight):c.size),dataUrl:stored,preset:draft.preset?{name:draft.preset.name||'',positive:draft.preset.positive||'',negative:draft.preset.negative||''}:null,vibe:draft.vibe?{name:draft.vibe.name||'',entries:(draft.vibe.entries||[]).map(entry=>({name:entry.name||'',strength:entry.strength??0.6,informationExtracted:entry.informationExtracted??1,identifier:entry.identifier||entry.raw?.identifier||'',type:entry.type||entry.raw?.type||'image'}))}:null});save();keep.textContent='已存到底片';msg.textContent='已存到底片，可以在底片列表里查看。';try{history();}catch{}}catch(error){keep.disabled=false;keep.textContent='存到底片';msg.textContent='保存失败：'+(error?.message||error);}};
-  actions.prepend(keep);
- }
- if(draft){const set=document.createElement('button');set.type='button';set.className='menu_button';set.textContent='设为头像';set.onclick=async()=>{if(set.disabled)return;set.disabled=true;set.textContent='保存中…';try{const p=cfg().combinations[draft.comboIndex];if(!p)throw new Error('这条预设已不存在。');const thumb=await qlThumbFromSrc(draft.url);p.avatar=await persistImageToTavern(thumb,'combo-avatar-'+(p.id||draft.comboIndex));p.avatarUpdatedAt=Date.now();save();renderLibrary();status('已将试画结果设为「'+(p.name||'预设')+'」的头像。');}catch(error){set.disabled=false;set.textContent='设为头像';status('头像保存失败：'+(error?.message||error));}};actions.prepend(set);}
- return [heading,img,msg,actions];
-}
-// 试画弹窗出图成功后，原地把表单换成结果（不关旧弹窗再开新弹窗，避免看起来像"自动消失"）。
-function qlFillPresetTryResult(panel,overlay,cleanup,src,title,draft){
- panel.innerHTML='';
- panel.append(...qlBuildPresetResultBody(src,title,draft,cleanup));
-}
-function qlShowPresetImage(src,title='预设头像',draft=null){
+function qlShowPresetImage(src,title='预设头像'){
  document.querySelector('.ql-preset-image-overlay')?.remove();
- // 同样改用原生 dialog+showModal() 走 Top Layer：之前是普通 fixed div，z-index 还比试画弹窗
- // 本身更低，一样会被插件主面板(#ql-overlay)的层叠上下文压住——这正是试画完"弹窗消失、
- // 什么也没看到"的原因（试画弹窗关闭后紧接着弹出的这个结果预览，同样被压没了）。
+ // 用原生 dialog+showModal() 走浏览器 Top Layer：普通 fixed+z-index 的 div 可能被插件主面板
+ // (#ql-overlay) 自己的层叠上下文压住/压没，dialog 不受这个影响。
  const ov=document.createElement('dialog');ov.className='ql-preset-image-overlay';ov.setAttribute('aria-label',title);
  ov.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:18px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);overflow:auto;overscroll-behavior:contain;color:inherit;';
  const panel=document.createElement('div');panel.style.cssText='position:relative;display:flex;flex-direction:column;gap:12px;max-width:min(92vw,760px);max-height:92dvh;padding:14px;border-radius:14px;background:var(--SmartThemeBlurTintColor, #222);color:var(--SmartThemeBodyColor, #fff);overflow:auto;';
+ const heading=document.createElement('strong');heading.textContent=title;
+ const img=document.createElement('img');img.src=src;img.alt=title;img.style.cssText='display:block;max-width:100%;max-height:72vh;object-fit:contain;border-radius:8px;';
+ const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
  const cleanup=()=>{try{if(ov.open)ov.close();}catch{}ov.remove();};
- panel.append(...qlBuildPresetResultBody(src,title,draft,cleanup));
- ov.append(panel);ov.addEventListener('click',e=>{if(e.target===ov)cleanup();});ov.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
+ const close=document.createElement('button');close.type='button';close.className='menu_button';close.textContent='关闭';close.onclick=cleanup;actions.append(close);
+ panel.append(heading,img,actions);ov.append(panel);ov.addEventListener('click',e=>{if(e.target===ov)cleanup();});ov.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
  document.body.append(ov);
  qlSyncPopupTheme(ov);
  if(typeof ov.showModal==='function')ov.showModal();else ov.setAttribute('open','');
