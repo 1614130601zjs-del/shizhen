@@ -7,7 +7,7 @@ import { buildShizhenVaultSnapshot } from './vault-adapter.js';
 
 const EXT = 'shizhen';
 const LEGACY_EXT = 'qinghui_lite';
-const defaults = { enabled:true, activeConfigMode:'combo', downloadFormat:'png', historyColumns:3, chatAlbumStyle:'classic', vibes:[], combinations:[], activeComboIndex:-1, globalComboIndex:-1, sbComboIndex:-1, extraNegative:'', bodySize:'', recordLimit:800, requestTimeoutSec:180, sbSize:'', eggComboIndex:-1, eggSize:'', activeVibeIndex:-1, activeVibeStrength:null, activePresetIndex:-1, bindings:[], provider:'novelai', endpoint:'', apiKey:'', naiApiKey:'', naiThirdEndpoint:'', naiThirdKey:'', model:'gpt-image-1', size:'auto', quality:'medium', naiModel:'nai-diffusion-4-5-full', naiSteps:28, naiScale:5, naiCfgRescale:0, naiWidth:832, naiHeight:1216, naiSampler:'k_euler_ancestral', naiScheduler:'karras', naiNormalizeVibeStrengths:true, naiQualityMode:'standard', naiUcPreset:3, naiSeed:-1, prompt:'', negative:'', records:[], presets:[], characters:[], prompts:[], viewfinderRoles:[], workLibrary:[], workDisplayNames:{}, llmTagMode:'main', llmTagApiUrl:'', llmTagApiKey:'', llmTagModel:'', llmTagTemperature:1, llmTagSystemPrompt:'', llmTagUseWorldInfo:true, llmTagWiExcludedWorlds:[], llmTagWiExcludedEntryKeys:[], llmTagPresetIds:[], theaterComposeMode:'scene', theaterComposeSize:'', theaterComposeCombo:'', theaterComposeText:'', theaterComposeStyle:'egg', theaterMangaStyle:'eromanga', bodyMangaV5:false, bodyMangaStyle:'eromanga', bodyMangaWorldName:'', characterAppearanceMode:'inject' };
+const defaults = { enabled:true, activeConfigMode:'combo', downloadFormat:'png', historyColumns:3, chatAlbumStyle:'classic', vibes:[], combinations:[], activeComboIndex:-1, globalComboIndex:-1, sbComboIndex:-1, extraNegative:'', bodySize:'', recordLimit:800, requestTimeoutSec:180, sbSize:'', eggComboIndex:-1, eggSize:'', phoneComboIndex:-1, phoneSize:'', activeVibeIndex:-1, activeVibeStrength:null, activePresetIndex:-1, bindings:[], provider:'novelai', endpoint:'', apiKey:'', naiApiKey:'', naiThirdEndpoint:'', naiThirdKey:'', model:'gpt-image-1', size:'auto', quality:'medium', naiModel:'nai-diffusion-4-5-full', naiSteps:28, naiScale:5, naiCfgRescale:0, naiWidth:832, naiHeight:1216, naiSampler:'k_euler_ancestral', naiScheduler:'karras', naiNormalizeVibeStrengths:true, naiQualityMode:'standard', naiUcPreset:3, naiSeed:-1, prompt:'', negative:'', records:[], presets:[], characters:[], prompts:[], viewfinderRoles:[], workLibrary:[], workDisplayNames:{}, llmTagMode:'main', llmTagApiUrl:'', llmTagApiKey:'', llmTagModel:'', llmTagTemperature:1, llmTagSystemPrompt:'', llmTagUseWorldInfo:true, llmTagWiExcludedWorlds:[], llmTagWiExcludedEntryKeys:[], llmTagPresetIds:[], theaterComposeMode:'scene', theaterComposeSize:'', theaterComposeCombo:'', theaterComposeText:'', theaterComposeStyle:'egg', theaterMangaStyle:'eromanga', bodyMangaV5:false, bodyMangaStyle:'eromanga', bodyMangaWorldName:'', characterAppearanceMode:'inject' };
 const $ = (s, root=document) => root.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 角色卡相册与提示词图集共用同一套真实的相册工具栏、铺开页 DOM，避免两套排版逐渐分叉。
@@ -1312,10 +1312,10 @@ function resolveActiveGeneration(prompt, negativeOverride){
 }
 // 组合列表新增（插到最前）/删除后，所有保存“第几个组合”的地方都要一起挪，漏一个就会串位。
 function qlShiftComboRefs(s,mapFn){
- const keys=['combinationIndex','sbComboIndex','eggComboIndex'];
+ const keys=['combinationIndex','sbComboIndex','eggComboIndex','phoneComboIndex'];
  const fix=(o,k)=>{if(!o||o[k]==null)return;const n=Number(o[k]);if(Number.isInteger(n)&&n>=0)o[k]=mapFn(n);};
  for(const b of s.bindings||[])for(const k of keys)fix(b,k);
- for(const k of ['activeComboIndex','globalComboIndex','sbComboIndex','eggComboIndex'])fix(s,k);
+ for(const k of ['activeComboIndex','globalComboIndex','sbComboIndex','eggComboIndex','phoneComboIndex'])fix(s,k);
 }
 let qlEditThumb='',qlEditFull='';
 // 从相册「载入提示词」时的一次性临时收藏目标：只在下一次点击收藏时生效一次，用完立刻清空，
@@ -1390,7 +1390,7 @@ function qlPatchMissingThumbs(container,items,selector){
 function qlApplyEditThumb(){const edit=$('#ql-character-save')?.dataset.edit;if(edit!==undefined){const c=cfg(),item=c.characters[Number(edit)];if(item){item.thumb=qlEditThumb;item.thumbFull=qlEditFull;save();renderLibrary();return true;}}return false;}
 function findCharacterBinding(characterId, characterName, settings=cfg()){
  const id=characterId==null?'':String(characterId),name=String(characterName||'').trim();
- const okc=v=>Number.isInteger(Number(v))&&Number(v)>=0&&!!settings.combinations[Number(v)];const valid=b=>!!b&&(okc(b.combinationIndex)||okc(b.sbComboIndex)||okc(b.eggComboIndex)||!!(b.bodySize||b.sbSize||b.eggSize));
+ const okc=v=>Number.isInteger(Number(v))&&Number(v)>=0&&!!settings.combinations[Number(v)];const valid=b=>!!b&&(okc(b.combinationIndex)||okc(b.sbComboIndex)||okc(b.eggComboIndex)||okc(b.phoneComboIndex)||!!(b.bodySize||b.sbSize||b.eggSize||b.phoneSize));
  const bindings=Array.isArray(settings.bindings)?settings.bindings:[];
  if(id!==''){const byKey=bindings.find(b=>String(b.characterKey??'')===id&&valid(b));if(byKey)return byKey;}
  return name?bindings.find(b=>String(b.characterName||'').trim()===name&&valid(b))||null:null;
@@ -1831,12 +1831,12 @@ function qlFixCountTags(tags,genders){
 // 彩蛋标记：提示词开头写 [彩蛋]（或【彩蛋】），拾帧按「彩蛋」单独配置的组合和尺寸生图；状态栏里的图按「状态栏」配置。
 function qlSplitKind(prompt){const t=String(prompt??''),m=/^\s*[\[【]\s*彩蛋\s*[\]】]\s*[,，、:：]?\s*/.exec(t);return m?{kind:'egg',prompt:t.slice(m[0].length)}:{kind:'',prompt:t};}
 // 正文 / 状态栏 / 彩蛋 各自的 组合 + 尺寸：角色卡绑定优先，其次通用预设；状态栏/彩蛋没设就跟随正文。
-const QL_KIND_KEYS={body:{bCombo:'combinationIndex',gCombo:'globalComboIndex',size:'bodySize'},statusbar:{bCombo:'sbComboIndex',gCombo:'sbComboIndex',size:'sbSize'},egg:{bCombo:'eggComboIndex',gCombo:'eggComboIndex',size:'eggSize'}};
+const QL_KIND_KEYS={body:{bCombo:'combinationIndex',gCombo:'globalComboIndex',size:'bodySize'},statusbar:{bCombo:'sbComboIndex',gCombo:'sbComboIndex',size:'sbSize'},egg:{bCombo:'eggComboIndex',gCombo:'eggComboIndex',size:'eggSize'},phone:{bCombo:'phoneComboIndex',gCombo:'phoneComboIndex',size:'phoneSize'}};
 function qlKindSettings(kind,s,binding=null){
  const comboOk=v=>{const n=Number(v);return Number.isInteger(n)&&n>=0&&s.combinations[n]?n:-1;};
  const sizeOk=v=>/^\d+x\d+$/.test(String(v||''))?String(v):'';
  const pick=(k)=>{const K=QL_KIND_KEYS[k];const c=comboOk(binding?.[K.bCombo]);const cg=c>=0?c:comboOk(s[K.gCombo]);const z=sizeOk(binding?.[K.size])||sizeOk(s[K.size]);return {combo:cg,size:z};};
- const body=pick('body'),me=kind==='egg'?pick('egg'):kind==='statusbar'?pick('statusbar'):body;
+ const body=pick('body'),me=kind==='egg'?pick('egg'):kind==='statusbar'?pick('statusbar'):kind==='phone'?pick('phone'):body;
  return {comboIndex:me.combo>=0?me.combo:body.combo,size:me.size||body.size,ownCombo:me.combo>=0&&me!==body};
 }
 // 正文/状态栏 V5 整页漫画总开关：只看「bodyMangaV5」是否打开 + 当前模型是不是 V5；
@@ -2517,7 +2517,7 @@ function renderBindings(){const s=cfg(),select=$('#ql-bind-character'),preset=$(
   {const en=$('#ql-extra-neg');if(en&&document.activeElement!==en)en.value=String(s.extraNegative||'');const to=$('#ql-timeout');if(to){to.value=String(s.requestTimeoutSec??180);if(to.value!==String(s.requestTimeoutSec??180))to.value='180';}}
   const setSel=(el,html,val)=>{if(!el)return;el.innerHTML=html;el.value=String(val??'');if(el.value!==String(val??''))el.value=el.options[0]?.value||'';};
   setSel($('#ql-body-size'),sizeOpts('跟随取景区当前尺寸'),s.bodySize||'');
-  for(const [id,key,sizeKey] of [['sb','sbComboIndex','sbSize'],['egg','eggComboIndex','eggSize']]){
+  for(const [id,key,sizeKey] of [['sb','sbComboIndex','sbSize'],['egg','eggComboIndex','eggSize'],['phone','phoneComboIndex','phoneSize']]){
    setSel($('#ql-'+id+'-combo'),comboOpts('跟随正文'),s.combinations[Number(s[key])]?s[key]:-1);
    setSel($('#ql-'+id+'-size'),sizeOpts('跟随正文'),s[sizeKey]||'');}
  }
@@ -2529,7 +2529,8 @@ function renderBindings(){const s=cfg(),select=$('#ql-bind-character'),preset=$(
   const cv=v=>s.combinations[Number(v)]?String(v):'-1';
   put('ql-bind-preset',comboOpts,cv(binding?.combinationIndex));put('ql-bind-body-size',sizeOpts,binding?.bodySize||'');
   put('ql-bind-sb-combo',comboOpts,cv(binding?.sbComboIndex));put('ql-bind-sb-size',sizeOpts,binding?.sbSize||'');
-  put('ql-bind-egg-combo',comboOpts,cv(binding?.eggComboIndex));put('ql-bind-egg-size',sizeOpts,binding?.eggSize||'');}if(list)list.innerHTML=s.bindings.map((b,i)=>'<div class="ql-record"><strong>'+esc(b.characterName||('角色 '+b.characterKey))+'</strong><p>'+[['正文',b.combinationIndex,b.bodySize],['状态栏',b.sbComboIndex,b.sbSize],['彩蛋',b.eggComboIndex,b.eggSize]].map(([l,ci,sz])=>{const nm=s.combinations[Number(ci)]?.name;return (nm||sz)?l+'：'+esc(nm||'跟随')+(sz?' · '+esc(sz):''):'';}).filter(Boolean).join('　')+'</p><button class="menu_button" data-binding-delete="'+i+'">删除绑定</button></div>').join('')||'<p class="ql-muted">暂无角色默认组合</p>';list?.querySelectorAll('[data-binding-delete]').forEach(btn=>btn.onclick=()=>{s.bindings.splice(+btn.dataset.bindingDelete,1);save();renderBindings();});}
+  put('ql-bind-egg-combo',comboOpts,cv(binding?.eggComboIndex));put('ql-bind-egg-size',sizeOpts,binding?.eggSize||'');
+  put('ql-bind-phone-combo',comboOpts,cv(binding?.phoneComboIndex));put('ql-bind-phone-size',sizeOpts,binding?.phoneSize||'');}if(list)list.innerHTML=s.bindings.map((b,i)=>'<div class="ql-record"><strong>'+esc(b.characterName||('角色 '+b.characterKey))+'</strong><p>'+[['正文',b.combinationIndex,b.bodySize],['状态栏',b.sbComboIndex,b.sbSize],['彩蛋',b.eggComboIndex,b.eggSize],['小手机',b.phoneComboIndex,b.phoneSize]].map(([l,ci,sz])=>{const nm=s.combinations[Number(ci)]?.name;return (nm||sz)?l+'：'+esc(nm||'跟随')+(sz?' · '+esc(sz):''):'';}).filter(Boolean).join('　')+'</p><button class="menu_button" data-binding-delete="'+i+'">删除绑定</button></div>').join('')||'<p class="ql-muted">暂无角色默认组合</p>';list?.querySelectorAll('[data-binding-delete]').forEach(btn=>btn.onclick=()=>{s.bindings.splice(+btn.dataset.bindingDelete,1);save();renderBindings();});}
 function applyCurrentBinding(){const current=currentCharacter();if(!current.id)return;const s=cfg(),binding=findCharacterBinding(current.id,current.name,s);if(!binding)return;const i=Number(binding.combinationIndex??-1),c=s.combinations[i];if(!c)return;s.activeConfigMode='combo';s.activeComboIndex=i;s.activePresetIndex=Number(c.artistIndex??-1);s.activeVibeIndex=Number(c.vibeIndex??-1);renderActivePresets();renderActiveVibes();renderActiveConfigMode();status('已应用角色默认组合：'+(current.name||current.id));}function renderActiveVibes(){
  const select=$('#ql-active-vibe');if(!select)return;
  const prior=String(cfg().activeVibeIndex??-1);
@@ -3652,6 +3653,80 @@ async function processStatusbarFrames(){
   }finally{frame.dataset.qlBusy='0';}
  }
 }
+// ===== 小手机照片：世界书把"发图片"渲染成 ╒═════描述╘═════ 占位符，正则再转成
+// <div class="simple-text-container ql-phone-photo"><p>描述</p></div> 这段纯文本卡片，默认只是文字占位。
+// 这里把它接到拾帧生图：找没处理过的 .ql-phone-photo，有缓存图就用 addMessageImage 原地插卡（复用正文那套
+// 换图/重Roll/收藏），没有就放一个"点击生成图片"按钮——按她的要求，点一下才出图，不自动生成（一条消息可能
+// 好几张照片，自动全出容易白白烧生成次数，消息被编辑/重roll 也可能对不上）。
+function phonePhotoTaskKey(mes,target,prompt){
+ const messageId=mes?.getAttribute('mesid')||'no-message-id';
+ const scope=mes||document;
+ const targets=Array.from(scope.querySelectorAll('.ql-phone-photo'));
+ const ordinal=Math.max(0,targets.indexOf(target));
+ let hash=2166136261;for(let i=0;i<prompt.length;i++){hash^=prompt.charCodeAt(i);hash=Math.imul(hash,16777619);}
+ return 'phone:'+String(getContext()?.chatId||'chat')+':'+messageId+':'+ordinal+':'+(hash>>>0).toString(36);
+}
+async function processPhonePhotos(){
+ if(cfg().enabled===false)return;
+ const nodes=document.querySelectorAll('.mes[mesid] .mes_text .ql-phone-photo');
+ for(const el of nodes){
+  const mes=el.closest('.mes[mesid]');if(!mes)continue;
+  const host=el.closest('.mes_text');if(!host||isHostBeingEdited(host))continue;
+  const messageIndex=Number(mes.getAttribute('mesid'));
+  if(!Number.isInteger(messageIndex))continue;
+  // 原始描述文字只在第一次遇到这个元素时记下来；后面内容会被换成按钮/已经隐藏，不能再从 DOM 里现读。
+  let prompt=el.dataset.qlPhonePrompt;
+  if(prompt==null){prompt=String(el.querySelector('p')?.textContent||el.textContent||'').trim();el.dataset.qlPhonePrompt=prompt;}
+  if(!prompt)continue;
+  const taskKey=phonePhotoTaskKey(mes,el,prompt);
+  const stamp=messageStamp(messageIndex);
+  const meta={messageIndex,chatId:getContext()?.chatId||null,character:getContext()?.name||null,characterName:getContext()?.name2||null,characterKey:getContext()?.characterId??null};
+  const cached=(cfg().records||[]).filter(r=>r&&r.dataUrl&&r.taskKey===taskKey&&(r.source||'chat')==='phone'&&recordMatchesStamp(r,stamp)).sort((a,b)=>(Number(a.at)||0)-(Number(b.at)||0));
+  if(cached.length){
+   if(el.dataset.qlPhoneDone!=='1'){el.dataset.qlPhoneDone='1';el.style.display='none';}
+   const card=addMessageImage(el.parentElement||host,cached[cached.length-1].dataUrl,prompt,taskKey,meta,el);
+   if(card&&!card._qlPhoneSeeded){
+    card._qlPhoneSeeded=true;card._qlCandidates=[];
+    for(const item of cached)if(!card._qlCandidates.some(c=>sameImageSource(c.url,item.dataUrl)))card._qlCandidates.push({url:item.dataUrl,at:Number(item.at)||Date.now()});
+    card._qlIndex=card._qlCandidates.length-1;card._qlRender?.();
+   }
+   continue;
+  }
+  let trigger=el.querySelector('.ql-phone-trigger');
+  if(!trigger){
+   el.classList.add('ql-phone-pending');
+   trigger=document.createElement('button');trigger.type='button';trigger.className='menu_button ql-phone-trigger';trigger.textContent='点击生成图片';
+   el.appendChild(trigger);
+  }
+  if(trigger._qlBound)continue;
+  trigger._qlBound=true;
+  trigger.addEventListener('click',async()=>{
+   if(cfg().enabled===false){status('拾帧已停用；请先在偏好设置中重新启用插件。');return;}
+   if(trigger.dataset.qlBusy==='1')return;
+   if(!(qlBodyMangaV5Active()&&qlLooksLikeMangaV5Prompt(prompt))&&!await qlGuardMissingNames(prompt,getContext()))return;
+   let key=taskKey;
+   if(triggerRegistry.get(key)?.status==='succeeded')key=key+':edited:'+Date.now();
+   const accepted=triggerRegistry.begin(key,{prompt,source:'phone',messageIndex});
+   if(!accepted.accepted)return;
+   triggerRegistry.markRunning(key);
+   trigger.dataset.qlBusy='1';trigger.disabled=true;const oldText=trigger.textContent;trigger.textContent='生成中…';
+   try{
+    const generation=resolveChatImageGeneration(prompt,getContext(),'phone');
+    const url=await requestImage(generation.prompt,generation.negative,generation.vibe,generation.naiPromptData||null,null,generation.sizeOverride||'');
+    storeChatRecord(url,prompt,key,{...meta,source:'phone',mesStamp:stamp},generation);
+    el.dataset.qlPhoneDone='1';el.style.display='none';
+    const card=addMessageImage(el.parentElement||host,url,prompt,key,{...meta,source:'phone'},el);
+    card?._qlRender?.();
+    triggerRegistry.markSucceeded(key,key+':candidate:'+Date.now());
+   }catch(error){
+    triggerRegistry.markFailed(key,error?.message||String(error));
+    trigger.dataset.qlBusy='0';trigger.disabled=false;trigger.textContent='重试生图';
+    qlAlert('拾帧生成失败：'+(error?.message||String(error)));
+    return;
+   }
+  });
+ }
+}
 function observeStatusbarFrames(){
  const attach=doc=>{
   if(!doc)return;
@@ -4336,7 +4411,7 @@ ${qlVibeBenchHtml()}<div class="ql-card ql-llm-tag-box"><div class="ql-prompt-la
 <div data-vsub-panel="import"><div class="ql-card"><h3>新建与导入</h3><p class="ql-muted">导入的每条 Vibe 都会先进入「Vibe 池」，分组只是引用池里的条目。旧版导出的分组文件、官网 .naiv4vibe / bundle 都可以导入。</p><div class="ql-row"><button id="ql-vibe-create-group" type="button" class="menu_button">＋ 新建空分组</button><button id="ql-vibe-pick" type="button" class="menu_button ql-secondary">选择 Vibe 文件</button></div><label for="ql-vibe-import-target">导入到</label><select id="ql-vibe-import-target"><option value="__new__">新建分组并引用</option></select><input id="ql-vibe-import-file" type="file" accept=".json,.json5,.txt,.naiv4vibe,.naiv4vibeBundle" hidden></div></div>
 <div data-vsub-panel="encode" hidden><div class="ql-card"><h3>Vibe 生成（图片直接编码）</h3><p class="ql-muted">选一张图片，通过 NovelAI 官方编码接口得到 Vibe 编码并存入 Vibe 池。编码会消耗 Anlas；使用 NAI 官网 Key 或第三方 API 设置。编码对应所选模型，换模型生成时请用对应模型编码。</p><div class="ql-row"><button id="ql-vibe-encode-pick" type="button" class="menu_button">选择图片</button></div><input id="ql-vibe-encode-file" type="file" accept="image/*" hidden><div id="ql-vibe-encode-preview"></div><label for="ql-vibe-encode-name">名称</label><input id="ql-vibe-encode-name" placeholder="例如：柔和配色参考"><label for="ql-vibe-encode-model">编码模型</label><select id="ql-vibe-encode-model"></select><label for="ql-vibe-encode-info">Information Extracted：<span id="ql-vibe-encode-info-out">1.00</span></label><input id="ql-vibe-encode-info" type="range" min="0.01" max="1" step="0.01" value="1"><label for="ql-vibe-encode-strength">默认参考强度</label><input id="ql-vibe-encode-strength" type="number" min="0" max="1" step="0.05" value="0.6"><label for="ql-vibe-encode-target">编码后</label><select id="ql-vibe-encode-target"><option value="__pool__">仅放入 Vibe 池</option></select><div class="ql-row"><button id="ql-vibe-encode-run" type="button" class="menu_button">编码并加入 Vibe 池</button></div><p id="ql-vibe-encode-status" class="ql-muted" role="status">尚未选择图片。</p></div></div>
 <div data-vsub-panel="edit" hidden><div class="ql-card ql-vibe-pool-fold"><details id="ql-vibe-pool-details"><summary><h3 style="display:inline">Vibe 池</h3> <span class="ql-muted" id="ql-vibe-pool-count"></span> <span class="ql-muted">· 点开管理 / 筛选</span></summary><div class="ql-row"><input id="ql-vibe-pool-filter" type="search" placeholder="按名称筛选"><button type="button" class="menu_button" id="ql-vibe-pool-dedupe">合并重复</button><button type="button" class="menu_button" id="ql-vibe-pool-batch-toggle">多选建组</button></div><div id="ql-vibe-pool-batch-bar" class="ql-row" hidden><span class="ql-muted" id="ql-vibe-pool-batch-count">已选 0 条</span><input id="ql-vibe-pool-batch-name" placeholder="新分组名称（留空自动命名）"><button type="button" class="menu_button ql-primary" id="ql-vibe-pool-batch-create">新建分组</button><select id="ql-vibe-pool-batch-target"><option value="">加入已有分组…</option></select><button type="button" class="menu_button" id="ql-vibe-pool-batch-addto">加入该分组</button></div><p class="ql-muted" id="ql-vibe-pool-dup-tip"></p><div id="ql-vibe-pool-list"></div></details></div><div class="ql-card"><h3>Vibe 分组</h3><input id="ql-vibe-group-filter" type="search" placeholder="搜索分组名，或分组里的 Vibe 名"><div id="ql-vibe-groups-list"></div></div></div></section>
-<section class="ql-subpage" data-subpage-panel="bindings" hidden><div class="ql-card ql-combo-editor-card"><div class="ql-section-heading"><div><h3>组合编辑器</h3><p class="ql-muted">先给组合命名，再分别选择画师串与 Vibe。两项都可以留空。</p></div><span class="ql-section-index">01</span></div><button type="button" id="ql-combo-new" class="menu_button ql-combo-new-button">＋ 新建组合</button><div id="ql-combo-editor" hidden><label for="ql-combo-name">组合名称</label><input id="ql-combo-name" placeholder="例如：柔和画风 + 氛围参考"><div class="ql-row ql-combo-pair"><div><label for="ql-combo-artist">画师串</label><select id="ql-combo-artist"><option value="-1">不使用画师串</option></select></div><div><label for="ql-combo-vibe">Vibe</label><select id="ql-combo-vibe"><option value="-1">不使用 Vibe</option></select></div></div><div class="ql-row"><button id="ql-combo-save" class="menu_button ql-primary">保存组合</button><button type="button" id="ql-combo-cancel" class="menu_button">取消</button></div></div></div><div class="ql-card ql-combo-list-card"><details id="ql-combos-details"><summary><div class="ql-section-heading"><div><h3>已保存组合</h3><p class="ql-muted">默认收起，点开查看、编辑或删除。</p></div><span class="ql-section-index">02</span></div></summary><div id="ql-combos-list"></div></details></div><label for="ql-preset-scope">配置范围</label><select id="ql-preset-scope"><option value="global">通用设置</option><option value="character">当前角色设置</option></select><div class="ql-card ql-global-default-card" id="ql-global-default-card"><div class="ql-section-heading"><div><h3>通用预设</h3><p class="ql-muted">正文、状态栏、彩蛋各选一个组合和尺寸。角色卡没有单独绑定时用这里；状态栏、彩蛋不设就跟随正文。切换后自动保存。</p></div><span class="ql-section-index">03</span></div><div class="ql-kind-row"><h4>正文</h4><label for="ql-global-combo-display">组合</label><select id="ql-global-combo-display"><option value="-1">不使用预设</option></select><label for="ql-body-size">尺寸</label><select id="ql-body-size"></select></div><div class="ql-kind-row"><h4>状态栏</h4><label for="ql-sb-combo">组合</label><select id="ql-sb-combo"><option value="-1">跟随正文</option></select><label for="ql-sb-size">尺寸</label><select id="ql-sb-size"></select></div><div class="ql-kind-row"><h4>彩蛋</h4><label for="ql-egg-combo">组合</label><select id="ql-egg-combo"><option value="-1">跟随正文</option></select><label for="ql-egg-size">尺寸</label><select id="ql-egg-size"></select></div><p class="ql-muted">彩蛋怎么标记：让世界书把彩蛋输出成 image###[彩蛋]提示词###，开头的 [彩蛋] 会被拾帧识别并去掉，不会进提示词。</p><div hidden aria-hidden="true"><select id="ql-global-combo"><option value="-1">不使用预设</option></select></div><div class="ql-card ql-extra-neg-card"><div class="ql-section-heading"><div><h3>附加负面词</h3><p class="ql-muted">不管用哪个组合/画师串，提交生图时都会自动追加到负面词后面（已有的不重复）。适合写通用的，比如 heavy blush, full-face blush, blush stickers。</p></div></div><textarea id="ql-extra-neg" rows="2" placeholder="heavy blush, full-face blush, blush stickers"></textarea></div><div class="ql-card ql-timeout-card"><div class="ql-section-heading"><div><h3>生图超时</h3><p class="ql-muted">网络不好时，请求超过这个时间没返回就自动中止，不再一直转圈。生成中也可以随时点“停止”。</p></div></div><select id="ql-timeout"><option value="60">60 秒</option><option value="120">120 秒</option><option value="180">180 秒（默认）</option><option value="300">300 秒</option><option value="0">不限制</option></select></div></div><div class="ql-card ql-binding-default-card" id="ql-binding-default-card" hidden><div class="ql-section-heading"><div><h3>角色卡绑定</h3><p class="ql-muted">给某张角色卡单独指定正文、状态栏、彩蛋的组合和尺寸。没填的项目回退到上面的通用预设。</p></div><span class="ql-section-index">04</span></div><label>角色卡</label><select id="ql-bind-character"><option value="">选择角色卡</option></select><div class="ql-kind-row"><h4>正文</h4><label for="ql-bind-preset">组合</label><select id="ql-bind-preset"><option value="-1">跟随通用预设</option></select><label for="ql-bind-body-size">尺寸</label><select id="ql-bind-body-size"></select></div><div class="ql-kind-row"><h4>状态栏</h4><label for="ql-bind-sb-combo">组合</label><select id="ql-bind-sb-combo"><option value="-1">跟随通用预设</option></select><label for="ql-bind-sb-size">尺寸</label><select id="ql-bind-sb-size"></select></div><div class="ql-kind-row"><h4>彩蛋</h4><label for="ql-bind-egg-combo">组合</label><select id="ql-bind-egg-combo"><option value="-1">跟随通用预设</option></select><label for="ql-bind-egg-size">尺寸</label><select id="ql-bind-egg-size"></select></div><select id="ql-bind-vibe" hidden><option value="-1">组合内 Vibe 自动绑定</option></select><button id="ql-bind-save" class="menu_button">保存这张角色卡的绑定</button><div id="ql-bindings-list"></div></div></section>
+<section class="ql-subpage" data-subpage-panel="bindings" hidden><div class="ql-card ql-combo-editor-card"><div class="ql-section-heading"><div><h3>组合编辑器</h3><p class="ql-muted">先给组合命名，再分别选择画师串与 Vibe。两项都可以留空。</p></div><span class="ql-section-index">01</span></div><button type="button" id="ql-combo-new" class="menu_button ql-combo-new-button">＋ 新建组合</button><div id="ql-combo-editor" hidden><label for="ql-combo-name">组合名称</label><input id="ql-combo-name" placeholder="例如：柔和画风 + 氛围参考"><div class="ql-row ql-combo-pair"><div><label for="ql-combo-artist">画师串</label><select id="ql-combo-artist"><option value="-1">不使用画师串</option></select></div><div><label for="ql-combo-vibe">Vibe</label><select id="ql-combo-vibe"><option value="-1">不使用 Vibe</option></select></div></div><div class="ql-row"><button id="ql-combo-save" class="menu_button ql-primary">保存组合</button><button type="button" id="ql-combo-cancel" class="menu_button">取消</button></div></div></div><div class="ql-card ql-combo-list-card"><details id="ql-combos-details"><summary><div class="ql-section-heading"><div><h3>已保存组合</h3><p class="ql-muted">默认收起，点开查看、编辑或删除。</p></div><span class="ql-section-index">02</span></div></summary><div id="ql-combos-list"></div></details></div><label for="ql-preset-scope">配置范围</label><select id="ql-preset-scope"><option value="global">通用设置</option><option value="character">当前角色设置</option></select><div class="ql-card ql-global-default-card" id="ql-global-default-card"><div class="ql-section-heading"><div><h3>通用预设</h3><p class="ql-muted">正文、状态栏、彩蛋各选一个组合和尺寸。角色卡没有单独绑定时用这里；状态栏、彩蛋不设就跟随正文。切换后自动保存。</p></div><span class="ql-section-index">03</span></div><div class="ql-kind-row"><h4>正文</h4><label for="ql-global-combo-display">组合</label><select id="ql-global-combo-display"><option value="-1">不使用预设</option></select><label for="ql-body-size">尺寸</label><select id="ql-body-size"></select></div><div class="ql-kind-row"><h4>状态栏</h4><label for="ql-sb-combo">组合</label><select id="ql-sb-combo"><option value="-1">跟随正文</option></select><label for="ql-sb-size">尺寸</label><select id="ql-sb-size"></select></div><div class="ql-kind-row"><h4>彩蛋</h4><label for="ql-egg-combo">组合</label><select id="ql-egg-combo"><option value="-1">跟随正文</option></select><label for="ql-egg-size">尺寸</label><select id="ql-egg-size"></select></div><div class="ql-kind-row"><h4>小手机</h4><label for="ql-phone-combo">组合</label><select id="ql-phone-combo"><option value="-1">跟随正文</option></select><label for="ql-phone-size">尺寸</label><select id="ql-phone-size"></select></div><p class="ql-muted">彩蛋怎么标记：让世界书把彩蛋输出成 image###[彩蛋]提示词###，开头的 [彩蛋] 会被拾帧识别并去掉，不会进提示词。</p><div hidden aria-hidden="true"><select id="ql-global-combo"><option value="-1">不使用预设</option></select></div><div class="ql-card ql-extra-neg-card"><div class="ql-section-heading"><div><h3>附加负面词</h3><p class="ql-muted">不管用哪个组合/画师串，提交生图时都会自动追加到负面词后面（已有的不重复）。适合写通用的，比如 heavy blush, full-face blush, blush stickers。</p></div></div><textarea id="ql-extra-neg" rows="2" placeholder="heavy blush, full-face blush, blush stickers"></textarea></div><div class="ql-card ql-timeout-card"><div class="ql-section-heading"><div><h3>生图超时</h3><p class="ql-muted">网络不好时，请求超过这个时间没返回就自动中止，不再一直转圈。生成中也可以随时点“停止”。</p></div></div><select id="ql-timeout"><option value="60">60 秒</option><option value="120">120 秒</option><option value="180">180 秒（默认）</option><option value="300">300 秒</option><option value="0">不限制</option></select></div></div><div class="ql-card ql-binding-default-card" id="ql-binding-default-card" hidden><div class="ql-section-heading"><div><h3>角色卡绑定</h3><p class="ql-muted">给某张角色卡单独指定正文、状态栏、彩蛋的组合和尺寸。没填的项目回退到上面的通用预设。</p></div><span class="ql-section-index">04</span></div><label>角色卡</label><select id="ql-bind-character"><option value="">选择角色卡</option></select><div class="ql-kind-row"><h4>正文</h4><label for="ql-bind-preset">组合</label><select id="ql-bind-preset"><option value="-1">跟随通用预设</option></select><label for="ql-bind-body-size">尺寸</label><select id="ql-bind-body-size"></select></div><div class="ql-kind-row"><h4>状态栏</h4><label for="ql-bind-sb-combo">组合</label><select id="ql-bind-sb-combo"><option value="-1">跟随通用预设</option></select><label for="ql-bind-sb-size">尺寸</label><select id="ql-bind-sb-size"></select></div><div class="ql-kind-row"><h4>彩蛋</h4><label for="ql-bind-egg-combo">组合</label><select id="ql-bind-egg-combo"><option value="-1">跟随通用预设</option></select><label for="ql-bind-egg-size">尺寸</label><select id="ql-bind-egg-size"></select></div><div class="ql-kind-row"><h4>小手机</h4><label for="ql-bind-phone-combo">组合</label><select id="ql-bind-phone-combo"><option value="-1">跟随通用预设</option></select><label for="ql-bind-phone-size">尺寸</label><select id="ql-bind-phone-size"></select></div><select id="ql-bind-vibe" hidden><option value="-1">组合内 Vibe 自动绑定</option></select><button id="ql-bind-save" class="menu_button">保存这张角色卡的绑定</button><div id="ql-bindings-list"></div></div></section>
 <section class="ql-subpage" data-subpage-panel="generic" hidden><div class="ql-card"><h3>通用词自动注入</h3><p class="ql-muted">全局生效，不再区分角色卡。发图前由插件自动识别每个角色的性别（看词条里选的性别，没选就看外貌词里的 1girl / 1boy 等）。画面里全是男 → 只把你选好的男通用词在公共区写一遍；全是女同理；男女混合时，才分别写进各自角色的提示词。这样男通用词里放体型 / 骨相，角色词条里就只需要留发型发色和特殊标志。每一套词组都可以配一段负面，选中正面词时会自动把对应负面一起带上。「通用画面」默认常驻生效，不需要手动选择；留了多套时可以挑选用哪一套，也可以单独关掉。</p><div id="ql-gw-box"></div></div></section>
 </div>
 <div class="ql-page" data-page-panel="wordbank" role="tabpanel" hidden>
@@ -7687,10 +7762,10 @@ $('#ql-fast-nai-model').onchange=()=>{
  $('#ql-bench-writeback')?.addEventListener('click',qlBenchWriteback);
 }}$('#ql-prompt').addEventListener('input',()=>{const settings=cfg();settings.prompt=$('#ql-prompt').value;if(String(settings.prompt||'').trim())settings.viewfinderPromptUnlinked=false;syncViewfinderAlbumTargets();save();});$('#ql-active-config-mode').onchange=()=>{const s=cfg();s.activeConfigMode=$('#ql-active-config-mode').value;if(s.activeConfigMode==='separate')s.activeComboIndex=-1;renderActiveConfigMode();renderActiveArtists();renderActiveVibes();renderViewfinderVibeStrength();save();qlUpdateFinalPreview();};$('#ql-active-preset').onchange=()=>{const c=cfg(),i=Number($('#ql-active-preset').value),combo=c.combinations[i];c.activeConfigMode='combo';c.activeComboIndex=i;c.activePresetIndex=combo?Number(combo.artistIndex??-1):-1;c.activeVibeIndex=combo?Number(combo.vibeIndex??-1):-1;renderActiveConfigMode();renderActiveArtists();renderActiveVibes();syncViewfinderNegativeFromActiveArtist();save();qlUpdateFinalPreview();};$('#ql-active-artist').onchange=()=>{const c=cfg();c.activeConfigMode='separate';c.activeComboIndex=-1;c.activePresetIndex=Number($('#ql-active-artist').value);renderActiveConfigMode();renderViewfinderVibeStrength();syncViewfinderNegativeFromActiveArtist();save();qlUpdateFinalPreview();};$('#ql-active-vibe').onchange=()=>{const c=cfg();c.activeConfigMode='separate';c.activeComboIndex=-1;c.activeVibeIndex=Number($('#ql-active-vibe').value);renderActiveConfigMode();renderViewfinderVibeStrength();save();qlUpdateFinalPreview();};$('#ql-apply-preset').onclick=()=>{const s=cfg();if(s.activeConfigMode==='separate'){s.activeComboIndex=-1;s.activePresetIndex=Number($('#ql-active-artist').value);s.activeVibeIndex=Number($('#ql-active-vibe').value);syncViewfinderNegativeFromActiveArtist();renderViewfinderVibeStrength();save();status('已应用独立配置：'+(s.presets[s.activePresetIndex]?.name||'不使用画师串')+' / '+(s.vibes[s.activeVibeIndex]?.name||'不使用 Vibe'));return;}const i=Number($('#ql-active-preset').value),c=s.combinations[i];if(!c){status('请先在配置中创建组合。');return;}s.activeComboIndex=i;s.activePresetIndex=Number(c.artistIndex??-1);s.activeVibeIndex=Number(c.vibeIndex??-1);syncViewfinderNegativeFromActiveArtist();save();renderActiveArtists();renderActiveVibes();status('已应用组合：'+c.name);};$('#ql-open-preset').onclick=()=>{root.querySelector('.ql-tab[data-page="library"]')?.click();root.querySelector('.ql-subtab[data-subpage="bindings"]')?.click();};const saveGlobalCombo=value=>{const index=Number(value);cfg().globalComboIndex=Number.isInteger(index)&&index>=0&&cfg().combinations[index]?index:-1;const selected=String(cfg().globalComboIndex);const legacy=$('#ql-global-combo'),display=$('#ql-global-combo-display');if(legacy)legacy.value=selected;if(display)display.value=selected;save();status('已保存全局通用预设：'+(cfg().combinations[cfg().globalComboIndex]?.name||'不使用预设'));};$('#ql-global-combo').onchange=()=>saveGlobalCombo($('#ql-global-combo').value);$('#ql-global-combo-display').onchange=()=>saveGlobalCombo($('#ql-global-combo-display').value);
   {const en=$('#ql-extra-neg');if(en)en.oninput=()=>{cfg().extraNegative=en.value;save();};}
-  for(const [id,key,sizeKey,label] of [['sb','sbComboIndex','sbSize','状态栏'],['egg','eggComboIndex','eggSize','彩蛋']]){const cb=$('#ql-'+id+'-combo'),sz=$('#ql-'+id+'-size');if(cb)cb.onchange=()=>{const v=Number(cb.value);cfg()[key]=cfg().combinations[v]?v:-1;save();status('已保存'+label+'组合：'+(cfg().combinations[v]?.name||'跟随正文'));};if(sz)sz.onchange=()=>{cfg()[sizeKey]=sz.value||'';save();status('已保存'+label+'尺寸：'+(sz.value||'跟随正文'));};}
+  for(const [id,key,sizeKey,label] of [['sb','sbComboIndex','sbSize','状态栏'],['egg','eggComboIndex','eggSize','彩蛋'],['phone','phoneComboIndex','phoneSize','小手机']]){const cb=$('#ql-'+id+'-combo'),sz=$('#ql-'+id+'-size');if(cb)cb.onchange=()=>{const v=Number(cb.value);cfg()[key]=cfg().combinations[v]?v:-1;save();status('已保存'+label+'组合：'+(cfg().combinations[v]?.name||'跟随正文'));};if(sz)sz.onchange=()=>{cfg()[sizeKey]=sz.value||'';save();status('已保存'+label+'尺寸：'+(sz.value||'跟随正文'));};}
   {const to=$('#ql-timeout');if(to)to.onchange=()=>{cfg().requestTimeoutSec=Number(to.value);save();status('已保存生图超时：'+(Number(to.value)?to.value+' 秒':'不限制'));};}
   {const bs=$('#ql-body-size');if(bs)bs.onchange=()=>{cfg().bodySize=bs.value||'';save();status('已保存正文尺寸：'+(bs.value||'跟随取景区'));};}
-  $('#ql-bind-character').onchange=()=>renderBindings();$('#ql-bind-save').onclick=()=>{const key=$('#ql-bind-character').value;if(!key){status('请先选择角色卡。');return;}const ch=getCharacterCards()[Number(key)],name=ch?.name||ch?.avatar||('角色 '+key),binding={characterKey:String(key),characterName:name,combinationIndex:Number($('#ql-bind-preset').value),sbComboIndex:Number($('#ql-bind-sb-combo').value),eggComboIndex:Number($('#ql-bind-egg-combo').value),bodySize:$('#ql-bind-body-size').value||'',sbSize:$('#ql-bind-sb-size').value||'',eggSize:$('#ql-bind-egg-size').value||'',updatedAt:Date.now()};const old=s.bindings.findIndex(x=>x.characterKey===binding.characterKey||x.characterName===name);if(old>=0)s.bindings[old]=binding;else s.bindings.push(binding);save();renderBindings();status('已保存角色卡绑定：'+name);};$('#ql-export-all-data').onclick=async ()=>{const s=cfg();if(!await qlConfirm('将导出拾帧完整数据，其中包含已保存的 API Key、影像缓存和 Vibe 编码。请勿把文件分享给他人。继续导出吗？'))return;const data=JSON.parse(JSON.stringify(s));delete data.vaultEndpoint;delete data.vaultToken;const backup={format:'shizhen-lite-full-backup',version:1,extension:'拾帧',exportedAt:new Date().toISOString(),data};downloadJson(backup,'shizhen-full-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json');$('#ql-export-all-status').textContent='已发起完整数据导出；请在浏览器下载列表中查看文件。'};$('#ql-import-all-data').onclick=()=>$('#ql-import-all-file').click();$('#ql-import-all-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const backup=JSON.parse(await file.text());if(backup?.format!=='shizhen-lite-full-backup'||!backup.data||typeof backup.data!=='object'||Array.isArray(backup.data))throw new Error('文件不是有效的拾帧完整备份。');if(!await qlConfirm('确定导入这份拾帧备份并替换当前拾帧数据吗？当前数据会被覆盖，建议先导出一份备份。'))return;backup.data.vaultEndpoint=cfg().vaultEndpoint||'';backup.data.vaultToken=cfg().vaultToken||'';extension_settings[EXT]=backup.data;saveSettingsDebounced();$('#ql-export-all-status').textContent='拾帧备份已导入，正在刷新页面以应用数据。';location.reload();}catch(err){$('#ql-export-all-status').textContent='导入失败：'+(err?.message||String(err));}finally{e.target.value='';}}
+  $('#ql-bind-character').onchange=()=>renderBindings();$('#ql-bind-save').onclick=()=>{const key=$('#ql-bind-character').value;if(!key){status('请先选择角色卡。');return;}const ch=getCharacterCards()[Number(key)],name=ch?.name||ch?.avatar||('角色 '+key),binding={characterKey:String(key),characterName:name,combinationIndex:Number($('#ql-bind-preset').value),sbComboIndex:Number($('#ql-bind-sb-combo').value),eggComboIndex:Number($('#ql-bind-egg-combo').value),phoneComboIndex:Number($('#ql-bind-phone-combo').value),bodySize:$('#ql-bind-body-size').value||'',sbSize:$('#ql-bind-sb-size').value||'',eggSize:$('#ql-bind-egg-size').value||'',phoneSize:$('#ql-bind-phone-size').value||'',updatedAt:Date.now()};const old=s.bindings.findIndex(x=>x.characterKey===binding.characterKey||x.characterName===name);if(old>=0)s.bindings[old]=binding;else s.bindings.push(binding);save();renderBindings();status('已保存角色卡绑定：'+name);};$('#ql-export-all-data').onclick=async ()=>{const s=cfg();if(!await qlConfirm('将导出拾帧完整数据，其中包含已保存的 API Key、影像缓存和 Vibe 编码。请勿把文件分享给他人。继续导出吗？'))return;const data=JSON.parse(JSON.stringify(s));delete data.vaultEndpoint;delete data.vaultToken;const backup={format:'shizhen-lite-full-backup',version:1,extension:'拾帧',exportedAt:new Date().toISOString(),data};downloadJson(backup,'shizhen-full-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json');$('#ql-export-all-status').textContent='已发起完整数据导出；请在浏览器下载列表中查看文件。'};$('#ql-import-all-data').onclick=()=>$('#ql-import-all-file').click();$('#ql-import-all-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const backup=JSON.parse(await file.text());if(backup?.format!=='shizhen-lite-full-backup'||!backup.data||typeof backup.data!=='object'||Array.isArray(backup.data))throw new Error('文件不是有效的拾帧完整备份。');if(!await qlConfirm('确定导入这份拾帧备份并替换当前拾帧数据吗？当前数据会被覆盖，建议先导出一份备份。'))return;backup.data.vaultEndpoint=cfg().vaultEndpoint||'';backup.data.vaultToken=cfg().vaultToken||'';extension_settings[EXT]=backup.data;saveSettingsDebounced();$('#ql-export-all-status').textContent='拾帧备份已导入，正在刷新页面以应用数据。';location.reload();}catch(err){$('#ql-export-all-status').textContent='导入失败：'+(err?.message||String(err));}finally{e.target.value='';}}
 ;{
  const urlInput=$('#ql-vault-url'),tokenInput=$('#ql-vault-token'),msg=$('#ql-vault-status');
  urlInput.value=s.vaultEndpoint||'http://127.0.0.1:8765';tokenInput.value=s.vaultToken||'';
@@ -7829,7 +7904,7 @@ if(sourceCharacters.length){
     if(mapped===null){
      if(key==='characterKey'){
       value._vaultUnmatchedCharacterKey=String(raw);value.characterKey='';
-      if(Object.prototype.hasOwnProperty.call(value,'combinationIndex')||Object.prototype.hasOwnProperty.call(value,'sbComboIndex')||Object.prototype.hasOwnProperty.call(value,'eggComboIndex')){
+      if(Object.prototype.hasOwnProperty.call(value,'combinationIndex')||Object.prototype.hasOwnProperty.call(value,'sbComboIndex')||Object.prototype.hasOwnProperty.call(value,'eggComboIndex')||Object.prototype.hasOwnProperty.call(value,'phoneComboIndex')){
        value._vaultUnmatchedCharacterName=String(value.characterName||'');value.characterName='';
       }
      }else{
@@ -8497,7 +8572,7 @@ jQuery(()=>{
    if(record.target?.closest?.('.mes'))return true;
    return [...(record.addedNodes||[])].some(node=>node.nodeType===1&&(node.matches?.('.mes, .mes_text')||node.querySelector?.('.mes_text')));
   });
-  if(relevant)scheduleInlineScan();
+  if(relevant){scheduleInlineScan();processPhonePhotos().catch(e=>console.warn('[拾帧 Lite] 小手机照片触发失败',e));}
  });
  chatObserver.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
  try{qlInstallRoster();}catch(e){console.warn('[拾帧] 名单占位符安装失败',e);}
@@ -8509,6 +8584,7 @@ jQuery(()=>{
   if(cfg().enabled===false)return;
   processLatestAssistantMessage().catch(e=>console.warn('[拾帧 Lite] 自动触发失败',e));
   processStatusbarFrames().catch(e=>console.warn('[拾帧 Lite] 状态栏触发失败',e));
+  processPhonePhotos().catch(e=>console.warn('[拾帧 Lite] 小手机照片触发失败',e));
  },120);};
  // 生成结束与 swipe 是稳定兜底；如果当前酒馆版本提供流式事件，则在完整 marker 到达时提前触发。
  // CHAT_CHANGED / MESSAGE_EDITED（若该酒馆版本提供）是比 MutationObserver 更明确的信号：
@@ -8524,6 +8600,7 @@ jQuery(()=>{
   setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
    processLatestAssistantMessage().catch(e=>console.warn('[拾帧 Lite] 生成结束后正文扫描失败',e));
    processStatusbarFrames().catch(e=>console.warn('[拾帧 Lite] 生成结束后状态栏扫描失败',e));
+   processPhonePhotos().catch(e=>console.warn('[拾帧 Lite] 生成结束后小手机照片扫描失败',e));
    // 彩蛋聊天室那段 eggroom…eggend 文字一般是整条消息最后输出的，又经常带一长串 chat_msg，
    // 酒馆把这么长的尾巴渲染进 .mes_text 可能比这里的单次扫描慢——只扫一次很容易刚好扫空。
    // 补一轮 scheduleInlineScan() 的多次兜底重扫，不要只靠“恰好有别的 DOM 变动”去间接带一下，
