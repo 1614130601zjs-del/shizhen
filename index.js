@@ -3709,9 +3709,16 @@ async function processPhonePhotos(){
    const accepted=triggerRegistry.begin(key,{prompt,source:'phone',messageIndex});
    if(!accepted.accepted)return;
    triggerRegistry.markRunning(key);
-   trigger.dataset.qlBusy='1';trigger.disabled=true;const oldText=trigger.textContent;trigger.textContent='生成中…';
+   trigger.dataset.qlBusy='1';trigger.disabled=true;const oldText=trigger.textContent;trigger.textContent='转换中…';
    try{
-    const generation=resolveChatImageGeneration(prompt,getContext(),'phone');
+    // 世界书这里写的是中文画面描述（"两人并肩走在雨中的街道"这种），不是 tag，不能直接丢给 NAI——
+    // 复用取景区"中文转Tag"同一套LLM转换（跟随主API或她的独立配置），转完缓存在 dataset 里，
+    // 重试时不用再转一遍。
+    let tagPrompt=el.dataset.qlPhoneTag;
+    if(!tagPrompt){tagPrompt=await qlConvertZhToTagText(prompt);if(tagPrompt)el.dataset.qlPhoneTag=tagPrompt;}
+    if(!tagPrompt)throw new Error('中文转Tag没有返回内容，检查一下「中文转Tag」设置（跟随主API/独立配置）');
+    trigger.textContent='生成中…';
+    const generation=resolveChatImageGeneration(tagPrompt,getContext(),'phone');
     const url=await requestImage(generation.prompt,generation.negative,generation.vibe,generation.naiPromptData||null,null,generation.sizeOverride||'');
     storeChatRecord(url,prompt,key,{...meta,source:'phone',mesStamp:stamp},generation);
     el.dataset.qlPhoneDone='1';el.style.display='none';
@@ -7689,6 +7696,16 @@ async function qlConvertZhToTag(){
  }finally{
   if(btn)btn.disabled=false;
  }
+}
+// 和 qlConvertZhToTag（取景区按钮那份）共用同一套转换逻辑，但不碰任何 DOM 输入框/状态文字——
+// 给小手机照片这类"世界书本来就写的是中文画面描述，不是 tag"的自动化场景用：转完直接拿字符串，
+// 失败就原样抛出去，交给调用方展示报错。
+async function qlConvertZhToTagText(zhText){
+ const text=String(zhText||'').trim();
+ if(!text)return '';
+ const s=cfg();
+ const messages=await qlBuildLlmTagMessages(text);
+ return s.llmTagMode==='custom'?await qlRequestLlmTagViaCustomApi(messages):await qlRequestLlmTagViaMainApi(messages);
 }
 // 取景区强度控件在运行时挂载：不依赖模板初始 HTML，避免面板模板/旧布局漏掉控件。
 function ensureViewfinderVibeStrengthControl(root){
