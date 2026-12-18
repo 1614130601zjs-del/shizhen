@@ -3574,6 +3574,31 @@ function collectStatusbarDocs(root=document,depth=0,out=[]){
  if(blocked&&blocked!==qlInaccessibleNoted){qlInaccessibleNoted=blocked;console.warn('[拾帧 Lite] 有 '+blocked+' 个 iframe 无法访问（可能是跨域或沙盒限制），其中的状态栏无法识别。');}
  return out;
 }
+// 比 collectStatusbarDocs 更彻底一层：不仅穿透 iframe，还穿透 Shadow DOM（某些前端美化/框架会把消息
+// 内容包进 open shadow root 里做样式隔离，document.querySelectorAll 和普通的 iframe 穿透都看不到
+// shadow root 里面的内容——这种情况下用 collectStatusbarDocs 得到的 document 列表去 querySelectorAll
+// 一个 shadow root 里的元素，结果恒为空，但元素其实是真实存在、肉眼也看得见的）。返回值里混了
+// Document/ShadowRoot 两种 root，调用方对它们统一用 .querySelectorAll(selector) 即可。
+function qlDeepRoots(root=document,depth=0,out=[],blockedCounter={iframe:0,shadow:0}){
+ if(out.includes(root))return out;
+ out.push(root);
+ if(depth>4)return out;
+ try{
+  root.querySelectorAll('iframe').forEach(frame=>{
+   let inner=null;try{inner=frame.contentDocument;}catch{}
+   if(inner)qlDeepRoots(inner,depth+1,out,blockedCounter);else blockedCounter.iframe++;
+  });
+ }catch{}
+ try{
+  root.querySelectorAll('*').forEach(el=>{
+   // el.shadowRoot 只能拿到 open 模式的 shadow root；closed 模式没有公开 API 能读到内容，
+   // 遇到那种情况这里也无能为力，只能靠诊断弹窗里的说明提醒她换别的办法排查。
+   if(el.shadowRoot)qlDeepRoots(el.shadowRoot,depth+1,out,blockedCounter);
+  });
+ }catch{}
+ return out;
+}
+function qlDeepQueryAll(selector){return qlDeepRoots().flatMap(root=>{try{return Array.from(root.querySelectorAll(selector));}catch{return [];}});}
 // 状态栏出现待生成的 image### 后，不再自动提交，而是在原处放一个“定格此刻”，点了才生图（和正文一致）。
 function ensureStatusbarTrigger(frame,prompt){
  const existing=frame.querySelector(':scope > .ql-statusbar-trigger');
@@ -3670,11 +3695,18 @@ function phonePhotoTaskKey(mes,target,prompt){
 // 报告每一个有没有被拾帧的选择器找到、有没有按钮、按钮绑没绑、是不是被隐藏/不可见，方便远程排查
 // “按钮完全不出现”这类问题，不用再靠反复口述症状来回猜。
 function qlDiagnosePhonePhotos(){
- const docs=collectStatusbarDocs();
- const all=docs.flatMap(doc=>Array.from(doc.querySelectorAll('.ql-phone-photo')));
- const scoped=docs.flatMap(doc=>Array.from(doc.querySelectorAll('.mes[mesid] .mes_text .ql-phone-photo')));
- if(!all.length){qlAlert('诊断：当前能访问到的文档（主文档 + 能访问的 iframe）里一个 .ql-phone-photo 占位符都没找到。\n\n可能原因：\n· 正则「06【小爪机】纯色图片」没有在这条消息上生效（但卡片本身渲染出来了，这条可能性较小）；\n· 这条消息还没滚动加载到页面里（酒馆有虚拟滚动，老消息要滚上去才会真正出现在 DOM 里，往上翻一下再点诊断试试）；\n· 卡片所在的 iframe 因为跨域/沙盒限制读不到内容（如果有这种情况，控制台会有"有 N 个 iframe 无法访问"的提示）。');return;}
- let report='找到 '+all.length+' 个占位符（已包含 '+docs.length+' 个文档：主文档 + 可访问的 iframe）；拾帧的扫描范围（.mes[mesid] .mes_text 内）能看到 '+scoped.length+' 个。\n';
+ const blockedCounter={iframe:0,shadow:0};
+ const docs=qlDeepRoots(document,0,[],blockedCounter);
+ const all=docs.flatMap(root=>{try{return Array.from(root.querySelectorAll('.ql-phone-photo'));}catch{return [];}});
+ const scoped=docs.flatMap(root=>{try{return Array.from(root.querySelectorAll('.mes[mesid] .mes_text .ql-phone-photo'));}catch{return [];}});
+ if(!all.length){
+  let msg='诊断：当前能访问到的范围（主文档 + 可访问的 iframe + 可访问的 open shadow DOM，共 '+docs.length+' 个 root）里一个 .ql-phone-photo 占位符都没找到。\n\n';
+  if(blockedCounter.iframe)msg+='⚠️ 发现 '+blockedCounter.iframe+' 个 iframe 因为跨域/沙盒限制读不到内容——卡片很可能就藏在这里面，拾帧没办法直接访问。\n';
+  msg+='其他可能：\n· 这条消息还没滚动加载到页面里（酒馆有虚拟滚动，老消息要滚上去才会真正出现在 DOM 里，往上翻一下再点诊断试试）；\n· 内容被包进了 closed 模式的 shadow DOM（这种没有公开接口能读，拾帧也无能为力，需要换别的排查方式）。';
+  qlAlert(msg);return;
+ }
+ let report='找到 '+all.length+' 个占位符（共搜了 '+docs.length+' 个 root：主文档 + 可访问的 iframe/shadow DOM）；拾帧的扫描范围（.mes[mesid] .mes_text 内）能看到 '+scoped.length+' 个。\n';
+ if(blockedCounter.iframe)report+='（另外还有 '+blockedCounter.iframe+' 个 iframe 因为跨域/沙盒限制没能读取，不计在上面的数字里）\n';
  if(all.length!==scoped.length)report+='⚠️ 有占位符不在拾帧能扫到的范围内——可能是别的正则/美化脚本把这段 HTML 嵌套到了奇怪的位置。\n';
  report+='插件启用：'+(cfg().enabled!==false?'是':'否')+'\n\n';
  all.forEach((el,i)=>{
@@ -3692,11 +3724,9 @@ function qlDiagnosePhonePhotos(){
 }
 async function processPhonePhotos(){
  if(cfg().enabled===false)return;
- // 和状态栏一样，这段卡片的 <style> 会被酒馆/前端美化框架扔进一个独立的 iframe 文档里渲染，
- // 不会出现在主文档的 document 里——之前只查 document，诊断弹窗显示“0 个占位符”就是这个原因，
- // 卡片肉眼能看见、但 document.querySelectorAll 永远扫不到。改成跟 collectStatusbarDocs() 一样，
- // 把主文档和能访问到的 iframe 文档都搜一遍。
- const nodes=collectStatusbarDocs().flatMap(doc=>Array.from(doc.querySelectorAll('.mes[mesid] .mes_text .ql-phone-photo')));
+ // 这段卡片可能被扔进 iframe，也可能被包进 open shadow DOM 里渲染（取决于她那边的前端美化框架），
+ // 两种都不在 document.querySelectorAll 的默认可见范围内——qlDeepQueryAll 把两种都穿透一遍再找。
+ const nodes=qlDeepQueryAll('.mes[mesid] .mes_text .ql-phone-photo');
  for(const el of nodes){
   const mes=el.closest('.mes[mesid]');if(!mes)continue;
   const host=el.closest('.mes_text');if(!host||isHostBeingEdited(host))continue;
