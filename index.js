@@ -3705,8 +3705,12 @@ let qlPhoneLocateArmed=false,qlPhoneLocateTimer=null;
 function qlArmPhoneLocate(){
  if(qlPhoneLocateArmed)return;
  qlPhoneLocateArmed=true;
- status('定位模式已开启：现在直接点一下那个粉色/白色卡片本身（文字那块，不是按钮），12 秒内有效，点了就会弹窗。');
+ status('定位模式已开启：先关掉拾帧面板，再点一下那个粉色/白色卡片本身（文字那块，不是按钮），15 秒内有效，点了就会弹窗。');
  const handler=(event)=>{
+  // 面板关闭按钮、面板本身的任何点击都不算数——不然面板一关就先触发到这个点击，弹出来的是
+  // 面板自己的报告，等不到她真正点到底下聊天里的卡片。
+  let path0;try{path0=(typeof event.composedPath==='function'?event.composedPath():[event.target]);}catch{path0=[event.target];}
+  if(path0.some(n=>n&&n.nodeType===1&&(n.id==='shizhen-panel'||n.closest?.('#shizhen-panel'))))return;
   document.removeEventListener('click',handler,true);
   qlPhoneLocateArmed=false;clearTimeout(qlPhoneLocateTimer);
   let path;try{path=(typeof event.composedPath==='function'?event.composedPath():[event.target]).filter(n=>n&&n.nodeType===1);}catch{path=[event.target].filter(Boolean);}
@@ -3718,7 +3722,7 @@ function qlArmPhoneLocate(){
   qlAlert(report);
  };
  document.addEventListener('click',handler,true);
- qlPhoneLocateTimer=setTimeout(()=>{document.removeEventListener('click',handler,true);qlPhoneLocateArmed=false;status('定位模式已超时关闭：12 秒内没有检测到任何点击——如果你确实点了卡片但这里完全没反应，大概率是卡片在一个独立的 iframe 文档里，点击事件不会冒泡到这一层。');},12000);
+ qlPhoneLocateTimer=setTimeout(()=>{document.removeEventListener('click',handler,true);qlPhoneLocateArmed=false;status('定位模式已超时关闭：15 秒内没有检测到（面板之外的）点击——如果你确实点了卡片但这里完全没反应，大概率是卡片在一个独立的 iframe 文档里，点击事件不会冒泡到这一层。');},15000);
 }
 function qlDiagnosePhonePhotos(){
  const blockedCounter={iframe:0,shadow:0};
