@@ -3734,8 +3734,33 @@ function qlArmClassWatch(){
  if(origClassNameDesc?.set){
   Object.defineProperty(Element.prototype,'className',{configurable:true,enumerable:origClassNameDesc.enumerable,get:origClassNameDesc.get,set(value){if(typeof value==='string'&&/ql-phone-photo|simple-text-container|custom-/.test(value))record('className=',this,[value]);return origClassNameDesc.set.call(this,value);}});
  }
+ // classList 系列监控了好几轮刷新都抓不到东西——说明“改名”根本不是先插入原名再用 JS 改一遍，
+ // 而是插入的那一整段 HTML 字符串，从一开始拼出来就已经是 custom- 前缀了（走的是
+ // innerHTML/insertAdjacentHTML 这类一次性灌入一大段 HTML 的路径，浏览器的 HTML 解析器直接按
+ // 字符串里写的 class 设置，根本不会经过 classList.add/className= 这些 JS 属性）。这两个也一起
+ // 监控：只要塞进去的字符串里带 ql-phone-photo 或 simple-text-container，就记下来——顺便看看塞
+ // 进去的那一刻字符串里是不是已经带着 custom- 了（如果是，说明这串 HTML 从源头拼出来就是这个名
+ // 字，不是后来改的；调用栈能告诉我们这串 HTML 到底是谁拼出来、塞进页面的）。
+ const origInnerHTMLDesc=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+ if(origInnerHTMLDesc?.set){
+  Object.defineProperty(Element.prototype,'innerHTML',{configurable:true,enumerable:origInnerHTMLDesc.enumerable,get:origInnerHTMLDesc.get,set(value){
+   if(typeof value==='string'&&/ql-phone-photo|simple-text-container/.test(value)){
+    const already=/custom-ql-phone-photo|custom-simple-text-container/.test(value);
+    record('innerHTML=　（塞进去的字符串'+(already?'已经带custom-前缀了':'还是原名，没有custom-')+'）',this,[value.length>200?value.slice(0,200)+'……(截断)':value]);
+   }
+   return origInnerHTMLDesc.set.call(this,value);
+  }});
+ }
+ const origInsertAdjacentHTML=Element.prototype.insertAdjacentHTML;
+ Element.prototype.insertAdjacentHTML=function(position,text){
+  if(typeof text==='string'&&/ql-phone-photo|simple-text-container/.test(text)){
+   const already=/custom-ql-phone-photo|custom-simple-text-container/.test(text);
+   record('insertAdjacentHTML('+position+')　（'+(already?'已经带custom-前缀了':'还是原名，没有custom-')+'）',this,[text.length>200?text.slice(0,200)+'……(截断)':text]);
+  }
+  return origInsertAdjacentHTML.call(this,position,text);
+ };
  qlClassWatchRestore=()=>{
-  try{clsProto.add=origAdd;clsProto.remove=origRemove;clsProto.toggle=origToggle;if(origReplace)clsProto.replace=origReplace;if(origClassNameDesc)Object.defineProperty(Element.prototype,'className',origClassNameDesc);}catch{}
+  try{clsProto.add=origAdd;clsProto.remove=origRemove;clsProto.toggle=origToggle;if(origReplace)clsProto.replace=origReplace;if(origClassNameDesc)Object.defineProperty(Element.prototype,'className',origClassNameDesc);if(origInnerHTMLDesc)Object.defineProperty(Element.prototype,'innerHTML',origInnerHTMLDesc);Element.prototype.insertAdjacentHTML=origInsertAdjacentHTML;}catch{}
   qlClassWatchArmed=false;qlClassWatchRestore=null;
  };
  setTimeout(()=>{if(qlClassWatchRestore){qlClassWatchRestore();status('改名监控已自动结束（60 秒到了，已恢复正常）。可以点"查看改名监控结果"看看抓到了什么。');}},60000);
