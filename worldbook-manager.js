@@ -367,6 +367,31 @@ async function restoreAll(cfg, report = () => {}) {
     report('已恢复拾帧接管前的全局挂载状态与世界观条目状态。');
 }
 
+// 跟 restoreAll 不一样：那个是「还原成拾帧接管之前的样子」（如果接管前这本书本来就是挂着的，
+// 还原结果就是继续挂着——对只是想要「现在就彻底别挂了」的人来说，效果跟没关一样）。
+// 这个是「不管接管前是什么状态，直接把现在接管着的书统统卸掉」，卸完顺便把 originalGlobalStates/
+// originalEntryStates/appliedBookNames 这些记录也清空——这样下次重新勾选「启用拾帧世界书管理」时，
+// 不会因为还留着旧的「接管前状态」记录，把这次手动卸载的书当成「要恢复」的对象。
+async function forceUnloadAll(cfg, report = () => {}) {
+    const manager = settingsOf(cfg);
+    const names = new Set([
+        ...(manager.appliedBookNames || []),
+        ...Object.keys(manager.originalGlobalStates),
+        ...Object.values(manager.coreBooks || {}).filter(Boolean),
+        manager.worldviewBook,
+    ].filter(Boolean));
+    if (!names.size) { report('当前没有记录在案、由拾帧接管的世界书，无需卸载。'); return; }
+    for (const name of names) {
+        try { await setGlobalBook(name, false); }
+        catch (error) { console.warn(LOG, '强制卸载世界书「' + name + '」失败', error); }
+    }
+    manager.appliedBookNames = [];
+    manager.originalGlobalStates = {};
+    manager.originalEntryStates = {};
+    saveSettingsDebounced();
+    report('已强制卸载：' + [...names].join('、') + '（不管接管前是什么状态，这次直接卸掉）。');
+}
+
 async function applyMode(cfg, report = () => {}) {
     const manager = settingsOf(cfg);
     if (!manager.enabled) return restoreAll(cfg, report);
@@ -587,6 +612,10 @@ export function initWorldbookModeManager({ root, cfg }) {
             </div>
         </div>
         <label class="ql-check"><input type="checkbox" data-wbm-enabled> 启用拾帧世界书管理</label>
+        <div class="ql-row">
+            <button type="button" class="menu_button" data-wbm-force-unload>强制卸载当前接管的世界书</button>
+        </div>
+        <p class="ql-muted">上面「启用拾帧世界书管理」关闭时，拾帧会把世界书恢复成你开启管理之前的样子——如果那时候这本书本来就是挂着的，关闭管理后它还是会被挂回去。如果想不管接管前是什么状态、现在就彻底卸掉，用这个按钮。</p>
         <label for="ql-wbm-mode">核心构图模式</label>
         <select id="ql-wbm-mode" data-wbm-mode><option value="pair">双人</option><option value="group">群像</option></select>
         <div class="ql-wbm-assignment">
@@ -928,6 +957,17 @@ export function initWorldbookModeManager({ root, cfg }) {
                 await applyMode(cfg, message => statusText(panel, message));
             }
         } catch (error) { statusText(panel, error?.message || String(error)); }
+    });
+
+    const forceUnload = panel.querySelector('[data-wbm-force-unload]');
+    forceUnload?.addEventListener('click', async () => {
+        const m = editingProfile();
+        const isActive = m === activeProfileRef;
+        if (!isActive) { statusText(panel, '当前正在查看别的角色卡/通用设置，强制卸载只对「当前实际生效」的配置动手，请先切到当前角色卡对应的那份配置。'); return; }
+        forceUnload.disabled = true;
+        try { await forceUnloadAll(cfg, message => statusText(panel, message)); }
+        catch (error) { statusText(panel, error?.message || String(error)); }
+        finally { forceUnload.disabled = false; }
     });
 
     mode.addEventListener('change', async () => {
