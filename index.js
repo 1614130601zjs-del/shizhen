@@ -3105,10 +3105,18 @@ function qlTrimRecords(c=cfg()){
  const best=new Map(),keepLatest=new Set();
  for(const r of recs){if(!r||!r.dataUrl||!r.taskKey)continue;const src=r.source||'chat';if(src!=='chat'&&src!=='statusbar')continue;const k=(r.chatId||'')+'|'+String(r.taskKey).replace(/:manual:\d+$/,'');const o=best.get(k);if(!o||(r.at||0)>(o.at||0))best.set(k,r);}
  for(const r of best.values())keepLatest.add(r);
- const prot=r=>!r||r.albumCharacterName||isPromptGalleryRecord(r,c)||keepLatest.has(r);
- const droppable=recs.filter(r=>!prot(r)).sort((a,b)=>(a.at||0)-(b.at||0));
+ // 2026-12-26 收紧：之前"每个槽位留最新一张"是硬保护，不管总数多少都不清，导致聊天/角色多的时候
+ // 光是"各留一张最新"就能把总数顶到上限的好几倍（实测 800 的上限、实际留了 2877 条）。收藏到相册/
+ // 图集的照片仍然任何时候都不清；"槽位最新图"改成优先保护，真清不到位（总数还是超）时也按"旧的先清"
+ // 一起处理——代价是正文里很久没刷新过的格子，清到之后重新打开聊天需要重新生成，但体积能真正封顶。
+ const favorite=r=>!r||r.albumCharacterName||isPromptGalleryRecord(r,c);
  let over=recs.length-max;if(over<=0)return 0;
- const drop=new Set(droppable.slice(0,over));
+ const regularDroppable=recs.filter(r=>!favorite(r)&&!keepLatest.has(r)).sort((a,b)=>(a.at||0)-(b.at||0));
+ const drop=new Set(regularDroppable.slice(0,over));
+ if(drop.size<over){
+  const slotDroppable=[...keepLatest].filter(r=>!favorite(r)).sort((a,b)=>(a.at||0)-(b.at||0));
+  for(const r of slotDroppable.slice(0,over-drop.size))drop.add(r);
+ }
  if(!drop.size)return 0;
  c.records=recs.filter(r=>!drop.has(r));
  qlPurgeDroppedRecordFiles([...drop],c.records);
@@ -3224,6 +3232,33 @@ async function migrateLegacyImageRecords(){
   return {migrated,remaining:0};
  })();
  return qlLegacyMigrationPromise;
+}
+
+// 提示词图集（s.prompts）里的预览图之前存的是用户选图时的原图 base64，既没缩图也没转存成文件——
+// 2026-12-26 排查"settings.json 又暴涨"时发现的另一个大头：才几条就能占大几百KB到1MB一条。
+// 这里跟 records 的图片一样处理：缩成小图再转存成酒馆服务器文件，只在设置里留个路径。
+let qlLegacyPromptMigrationPromise=null;
+async function migrateLegacyPromptImages(){
+ if(qlLegacyPromptMigrationPromise)return qlLegacyPromptMigrationPromise;
+ qlLegacyPromptMigrationPromise=(async()=>{
+  const settings=cfg();
+  settings.prompts=Array.isArray(settings.prompts)?settings.prompts:[];
+  const pending=settings.prompts.filter(p=>p&&typeof p.image==='string'&&/^data:image\//i.test(p.image));
+  if(!pending.length)return {migrated:0,remaining:0};
+  console.info('[拾帧] 开始把 '+pending.length+' 条提示词图集预览图转存到酒馆图片目录。');
+  let migrated=0;
+  for(const p of pending){
+   try{
+    const shrunk=await qlThumbFromSrc(p.image);
+    p.image=await persistImageToTavern(shrunk,'prompt-'+String(p.id||Date.now()));
+    migrated++;
+   }catch(error){console.warn('[拾帧] 提示词预览图转存失败，先保留原图。',p?.name,error);}
+  }
+  if(migrated){save();try{renderLibrary();}catch{}}
+  console.info('[拾帧] 提示词预览图转存完成：'+migrated+'/'+pending.length+' 条。');
+  return {migrated,remaining:pending.length-migrated};
+ })();
+ return qlLegacyPromptMigrationPromise;
 }
 
 async function runInlineImageTrigger(button,entry){
@@ -8525,7 +8560,11 @@ $('#ql-library-image-file').onchange=e=>{const file=e.target.files?.[0];if(!file
 const qlPromptImagePreview=$('#ql-library-image-preview');qlPromptImagePreview?.addEventListener('click',()=>{if(!qlPromptImagePreview.dataset.image)$('#ql-library-image-file').click();});qlPromptImagePreview?.addEventListener('keydown',e=>{if(!qlPromptImagePreview.dataset.image&&(e.key==='Enter'||e.key===' ')){e.preventDefault();$('#ql-library-image-file').click();}});
 $('#ql-library-image-clear').onclick=()=>{const preview=$('#ql-library-image-preview');preview.dataset.image='';preview.innerHTML='<span class="ql-muted">尚未添加预览图</span>';$('#ql-library-image-file').value='';};
 $('#ql-library-prompt-copy').onclick=async()=>{const field=$('#ql-library-prompt-en');const button=$('#ql-library-prompt-copy');const value=field?.value||'';if(!value.trim()){status('画面提示词为空，暂时没有内容可复制。');return;}try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);}else{const area=document.createElement('textarea');area.value=value;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok)throw new Error('浏览器未允许复制');}button.classList.add('is-copied');button.title='已复制画面提示词';button.setAttribute('aria-label','已复制画面提示词');status('已复制画面提示词。');setTimeout(()=>{button.classList.remove('is-copied');button.title='复制画面提示词';button.setAttribute('aria-label','复制画面提示词');},1300);}catch(error){status('复制失败：请长按画面提示词手动复制。');}};
-$('#ql-prompt-save').onclick=()=>{const name=$('#ql-prompt-name').value.trim(),promptZh=$('#ql-library-prompt-zh').value.trim(),promptEn=$('#ql-library-prompt-en').value.trim();if(!name||(!promptZh&&!promptEn)){status('请填写名称，并至少填写中文或英文提示词。');return;}const selectedCategory=$('#ql-prompt-category').value;const customCategory=$('#ql-prompt-category-custom').value.trim();const category=selectedCategory==='自定义'?(customCategory||'其他'):selectedCategory;const edit=$('#ql-prompt-save').dataset.edit;const existing=edit!==undefined?cfg().prompts[Number(edit)]:null;const item={...(existing||{}),id:existing?.id||('prompt-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9)),name,category,promptZh,promptEn,image:$('#ql-library-image-preview')?.dataset.image||'',source:$('#ql-prompt-source')?.value==='other'?'other':'original',sourceNote:$('#ql-prompt-source')?.value==='other'?String($('#ql-prompt-source-note')?.value||'').trim():'',updatedAt:Date.now()};if(edit!==undefined){cfg().prompts[Number(edit)]={...cfg().prompts[Number(edit)],...item};delete $('#ql-prompt-save').dataset.edit;$('#ql-prompt-save').textContent='保存提示词';}else cfg().prompts.unshift(item);cfg().prompts=cfg().prompts.slice(0,200);save();$('#ql-prompt-editor').hidden=true;$('#ql-prompt-add').hidden=false;$('#ql-prompt-name').value='';$('#ql-library-prompt-zh').value='';$('#ql-library-prompt-en').value='';$('#ql-library-image-preview').dataset.image='';$('#ql-library-image-preview').innerHTML='<span class="ql-muted">尚未添加预览图</span>';$('#ql-library-image-file').value='';qlSetPromptSourceFields('original','');delete $('#ql-prompt-save').dataset.edit;$('#ql-prompt-save').textContent='保存提示词';renderLibrary();status('提示词已保存。');};
+$('#ql-prompt-save').onclick=async()=>{const name=$('#ql-prompt-name').value.trim(),promptZh=$('#ql-library-prompt-zh').value.trim(),promptEn=$('#ql-library-prompt-en').value.trim();if(!name||(!promptZh&&!promptEn)){status('请填写名称，并至少填写中文或英文提示词。');return;}const selectedCategory=$('#ql-prompt-category').value;const customCategory=$('#ql-prompt-category-custom').value.trim();const category=selectedCategory==='自定义'?(customCategory||'其他'):selectedCategory;const edit=$('#ql-prompt-save').dataset.edit;const existing=edit!==undefined?cfg().prompts[Number(edit)]:null;
+ let image=$('#ql-library-image-preview')?.dataset.image||'';
+ // 新存/改过的预览图先缩小再转存成酒馆服务器文件，不再把原图 base64 焊死在设置里（2026-12-26 瘦身）。
+ if(/^data:image\//i.test(image)){const saveBtn=$('#ql-prompt-save');const oldLabel=saveBtn.textContent;saveBtn.disabled=true;saveBtn.textContent='正在保存预览图…';try{image=await persistImageToTavern(await qlThumbFromSrc(image),'prompt-'+(existing?.id||Date.now()));}catch(error){console.warn('[拾帧] 提示词预览图转存失败，先按原图保存。',error);}finally{saveBtn.disabled=false;saveBtn.textContent=oldLabel;}}
+ const item={...(existing||{}),id:existing?.id||('prompt-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9)),name,category,promptZh,promptEn,image,source:$('#ql-prompt-source')?.value==='other'?'other':'original',sourceNote:$('#ql-prompt-source')?.value==='other'?String($('#ql-prompt-source-note')?.value||'').trim():'',updatedAt:Date.now()};if(edit!==undefined){cfg().prompts[Number(edit)]={...cfg().prompts[Number(edit)],...item};delete $('#ql-prompt-save').dataset.edit;$('#ql-prompt-save').textContent='保存提示词';}else cfg().prompts.unshift(item);cfg().prompts=cfg().prompts.slice(0,200);save();$('#ql-prompt-editor').hidden=true;$('#ql-prompt-add').hidden=false;$('#ql-prompt-name').value='';$('#ql-library-prompt-zh').value='';$('#ql-library-prompt-en').value='';$('#ql-library-image-preview').dataset.image='';$('#ql-library-image-preview').innerHTML='<span class="ql-muted">尚未添加预览图</span>';$('#ql-library-image-file').value='';qlSetPromptSourceFields('original','');delete $('#ql-prompt-save').dataset.edit;$('#ql-prompt-save').textContent='保存提示词';renderLibrary();status('提示词已保存。');};
 $('#ql-character-card').onchange=()=>{if($('#ql-character-save').dataset.edit!==undefined)return;activeCharacterCardKey=$('#ql-character-card').value||'';characterLibraryStarted=false;$('#ql-character-editor').hidden=true;$('#ql-character-name').readOnly=false;renderLibrary();$('#ql-character-status').textContent=activeCharacterCardKey==='__user__'?'已选择用户外貌，点击「开始编辑」查看外貌词。':activeCharacterCardKey?'已选择角色卡，点击「开始编辑」查看词条。':'请选择一张角色卡或「用户外貌」。';};
 let qlLastTry=null;
 $('#ql-try-save').onclick=async()=>{
@@ -8751,6 +8790,7 @@ jQuery(()=>{
    },true);
   init();
   migrateLegacyImageRecords().catch(error=>console.error('[拾帧] 旧图片缓存迁移失败',error));
+  migrateLegacyPromptImages().catch(error=>console.error('[拾帧] 提示词预览图迁移失败',error));
  }
  observeStatusbarFrames();
  // 扩展启用时先扫描现有聊天；再观察酒馆正文重绘，避免事件时序导致 marker 一直以原文显示。
