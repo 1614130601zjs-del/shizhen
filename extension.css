@@ -728,9 +728,11 @@ html:has(> #ql-overlay:not([hidden])){overflow:hidden}
 #shizhen-panel #ql-history .ql-cache-select-one{margin:5px 0 0}
 #shizhen-panel #ql-history .ql-cache-select-one input,
 #shizhen-panel #ql-history .ql-cache-select-all input{flex:0 0 auto;width:16px;height:16px;margin:0;pointer-events:auto;accent-color:var(--ql-accent)}
-#shizhen-panel #ql-history .ql-cache-image,
 #shizhen-panel #ql-history .ql-cache-actions,
 #shizhen-panel #ql-history .ql-cache-actions button{position:relative;z-index:2;pointer-events:auto!important;touch-action:manipulation}
+/* 缩略图按钮本身禁掉浏览器自带的触摸手势识别（滚动/缩放），避免长按计时途中
+   被系统判定成“在滑动”而提前发出 pointercancel，导致长按进多选偶发失灵。 */
+#shizhen-panel #ql-history .ql-cache-image{position:relative;z-index:2;pointer-events:auto!important;touch-action:none}
 #shizhen-panel #ql-history .ql-cache-image{display:block;width:100%;cursor:pointer}
 #shizhen-panel #ql-history .ql-cache-actions{display:flex;gap:4px;flex-wrap:wrap}
 #shizhen-panel #ql-history .ql-cache-actions button{flex:1 1 auto;min-height:40px;cursor:pointer}

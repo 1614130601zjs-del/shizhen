@@ -5257,7 +5257,7 @@ function history(){
   });
   button.addEventListener('pointermove',event=>{
    if(!longPressStart)return;
-   if(Math.abs(event.clientX-longPressStart.x)+Math.abs(event.clientY-longPressStart.y)>10)clearLongPress();
+   if(Math.abs(event.clientX-longPressStart.x)+Math.abs(event.clientY-longPressStart.y)>18)clearLongPress();
   });
   button.addEventListener('pointerup',clearLongPress);
   button.addEventListener('pointercancel',clearLongPress);
