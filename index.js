@@ -4706,6 +4706,11 @@ function qlApplyNaiModelParams(s,modelId){
 function syncViewfinderSizeToConfig(){const preset=$('#ql-fast-nai-size-preset');if(!preset)return;const dims=String(preset.value||'').split('x').map(Number);if(dims.length!==2||!dims.every(n=>Number.isFinite(n)&&n>0))return;const c=cfg();c.naiWidth=dims[0];c.naiHeight=dims[1];$('#ql-fast-nai-width').value=String(dims[0]);$('#ql-fast-nai-height').value=String(dims[1]);$('#ql-nai-width').value=String(dims[0]);$('#ql-nai-height').value=String(dims[1]);save();}
 function read(){syncFastControls();const s=cfg();s.provider=$('#ql-provider').value;s.endpoint=$('#ql-endpoint').value.trim().replace(/\/$/,'');s.apiKey=$('#ql-key').value.trim();s.model=$('#ql-model').value.trim()||'gpt-image-1';s.size=$('#ql-size').value;s.quality=$('#ql-quality').value;s.naiModel=$('#ql-nai-model').value.trim()||'nai-diffusion-4-5-full';s.naiSteps=Number($('#ql-nai-steps').value)||28;s.naiScale=Number($('#ql-nai-scale').value)||5;s.naiCfgRescale=Math.max(0,Math.min(1,Number($('#ql-nai-cfg-rescale').value)||0));s.naiWidth=Number($('#ql-nai-width').value)||832;s.naiHeight=Number($('#ql-nai-height').value)||1216;s.naiSampler=$('#ql-nai-sampler').value;s.naiScheduler=$('#ql-nai-scheduler').value;s.naiNormalizeVibeStrengths=$('#ql-nai-normalize').checked;s.naiVariety=$('#ql-nai-variety').checked;s.naiQualityMode=$('#ql-nai-quality').value;s.naiUcPreset=Number($('#ql-nai-uc').value);s.naiSeed=$('#ql-nai-seed').value.trim()===''?-1:Number($('#ql-nai-seed').value);s.prompt=$('#ql-prompt').value;save();}
 function status(t){$('#ql-status').textContent=t;}
+// 2026-12-26：之前这里不管总数多少，一次性把筛选出来的记录全部拼进一个大 innerHTML 塞进 DOM——
+// 记录一多（实测两千多条）就是一次性创建两千多个 <article>/<img>，手机浏览器内存本来就紧张，
+// 这一下子基本是把崩溃摁到头上。现在改成分页：默认只渲染最近一批，剩下的点「显示更多」再加载，
+// 不想等 settings.json 瘦身的效果，这个改动本身就能先把"点一下清理/生成就崩"的概率降下来。
+let qlHistoryVisibleCount=120;
 function history(){
  const host=$('#ql-history');if(!host)return;
  const s=cfg(),records=s.records||[],cols=Math.max(1,Math.min(5,Number(s.historyColumns)||3));
@@ -4714,7 +4719,7 @@ function history(){
  if(settings){settings.value=String(cols);settings.onchange=()=>{s.historyColumns=Math.max(1,Math.min(5,Number(settings.value)||3));save();history();};}
  host.style.setProperty('--ql-history-columns',String(cols));
  const kindFilter=$('#ql-history-kind'),kindValue=String(s.historyKindFilter||'');
- if(kindFilter){kindFilter.value=kindValue;kindFilter.onchange=()=>{s.historyKindFilter=kindFilter.value||'';save();history();};}
+ if(kindFilter){kindFilter.value=kindValue;kindFilter.onchange=()=>{s.historyKindFilter=kindFilter.value||'';qlHistoryVisibleCount=120;save();history();};}
  // 提示词图集专属照片仍保存在设置数据中，但不重复显示在「底片」缓存页。
  const normalizePromptForAlbum=value=>String(value||'').trim().replace(/[\s,，、/／|;；·]+/gu,' ').toLowerCase();
  const promptEntries=Array.isArray(s.prompts)?s.prompts.filter(item=>item&&item.id):[];
@@ -4726,8 +4731,15 @@ function history(){
   const isEgg=/^\s*[\[【]\s*彩蛋/.test(String(record.basePrompt||''));
   return kindValue==='egg'?isEgg:!isEgg;
  });
- host.innerHTML=(visibleRecords.length?'<div class="ql-cache-grid" data-columns="'+cols+'">'+visibleRecords.map(record=>{const egg=/^\s*[\[【]\s*彩蛋/.test(String(record.basePrompt||'')),kindLabel=egg?'彩蛋':record.source==='statusbar'?'状态栏':'',when=record.at?new Date(record.at).toLocaleString():'';return '<article class="ql-cache-tile" title="'+esc(when)+'"><button type="button" class="ql-cache-image" data-ql-detail="'+record._cacheIndex+'" aria-label="查看影像详情"><img loading="lazy" src="'+esc(record.thumb||record.dataUrl||'')+'" alt="影像记录">'+(kindLabel?'<span class="ql-cache-kind">'+kindLabel+'</span>':'')+'</button>'+(record.theaterHidden?'<button type="button" class="ql-cache-favorite ql-theater-restore" data-ql-restore-theater="'+record._cacheIndex+'" title="恢复到原小剧场组" aria-label="恢复到原小剧场组">↶</button>':'')+'</article>';}).join('')+'</div>':'<p class="ql-muted">暂无底片缓存影像。应用词笺生成的照片会单独保存在对应图集中。</p>');
- qlPatchMissingThumbs(host,visibleRecords,'data-ql-detail');
+ // 按时间倒序排好后只切「当前展示数量」这一段渲染进 DOM；剩下的留到点「显示更多」再加进来，
+ // 不然记录一多，一次性塞几千个 <article> 进 innerHTML 就是在赌手机浏览器的内存。
+ const sortedVisible=visibleRecords.slice().sort((a,b)=>(b.at||0)-(a.at||0));
+ const shownRecords=sortedVisible.slice(0,qlHistoryVisibleCount);
+ const remaining=sortedVisible.length-shownRecords.length;
+ host.innerHTML=(shownRecords.length?'<div class="ql-cache-grid" data-columns="'+cols+'">'+shownRecords.map(record=>{const egg=/^\s*[\[【]\s*彩蛋/.test(String(record.basePrompt||'')),kindLabel=egg?'彩蛋':record.source==='statusbar'?'状态栏':'',when=record.at?new Date(record.at).toLocaleString():'';return '<article class="ql-cache-tile" title="'+esc(when)+'"><button type="button" class="ql-cache-image" data-ql-detail="'+record._cacheIndex+'" aria-label="查看影像详情"><img loading="lazy" src="'+esc(record.thumb||record.dataUrl||'')+'" alt="影像记录">'+(kindLabel?'<span class="ql-cache-kind">'+kindLabel+'</span>':'')+'</button>'+(record.theaterHidden?'<button type="button" class="ql-cache-favorite ql-theater-restore" data-ql-restore-theater="'+record._cacheIndex+'" title="恢复到原小剧场组" aria-label="恢复到原小剧场组">↶</button>':'')+'</article>';}).join('')+'</div>'+(remaining>0?'<div class="ql-row" style="justify-content:center;margin-top:8px;"><button type="button" class="menu_button" data-ql-history-more>显示更多（还有 '+remaining+' 张）</button></div>':''):'<p class="ql-muted">暂无底片缓存影像。应用词笺生成的照片会单独保存在对应图集中。</p>');
+ qlPatchMissingThumbs(host,shownRecords,'data-ql-detail');
+ const historyMoreBtn=host.querySelector('[data-ql-history-more]');
+ if(historyMoreBtn)historyMoreBtn.onclick=()=>{qlHistoryVisibleCount+=120;history();};
  const albums=$('#ql-character-albums'),cacheView=host,viewTabs=document.querySelectorAll('[data-album-view]');
  const renderAlbums=()=>{
   if(!albums)return;
