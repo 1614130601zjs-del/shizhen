@@ -2253,7 +2253,7 @@ function qlBindVibeArea(){
  // 池 / 分组（事件委托）
  const poolReplace=async(id)=>{
   const input=document.createElement('input');input.type='file';input.accept='image/*';
-  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;const s=cfg(),p=s.vibePool.find(x=>x.id===id);if(!p)return;try{p.thumb=await qlMakeThumbFromDataUrl(await qlReadFileDataUrl(f));p.imageState='replace';save();qlRenderVibeArea();}catch(err){st('替换原图失败：'+(err?.message||err));}};
+  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;const s=cfg(),p=s.vibePool.find(x=>x.id===id);if(!p)return;try{const shrunk=await qlMakeThumbFromDataUrl(await qlReadFileDataUrl(f));p.thumb=await persistImageToTavern(shrunk,'vibe-'+String(p.id||Date.now()));p.imageState='replace';save();qlRenderVibeArea();}catch(err){st('替换原图失败：'+(err?.message||err));}};
   input.click();
  };
  root.addEventListener('change',async e=>{
@@ -3274,6 +3274,34 @@ async function migrateLegacyPromptImages(){
   return {migrated,remaining:pending.length-migrated};
  })();
  return qlLegacyPromptMigrationPromise;
+}
+
+// vibePool（Vibe 参考图池）里的 thumb 只是列表里给人看的小预览图，跟真正用来生成的 image / raw
+// （NAI 的参考图/编码数据，发给接口用的，不能动、不能压缩，压了会改变 Vibe Transfer 的实际效果）
+// 是两回事。2026-12-29 排查"保存设置时后端 Node 内存爆掉"时确认的：thumb 之前既没缩图也没转存
+// 文件，这里只转存 thumb 这一个字段，image/raw 原样保留，不影响任何已保存 Vibe 的生成效果。
+let qlLegacyVibeThumbMigrationPromise=null;
+async function migrateLegacyVibeThumbs(){
+ if(qlLegacyVibeThumbMigrationPromise)return qlLegacyVibeThumbMigrationPromise;
+ qlLegacyVibeThumbMigrationPromise=(async()=>{
+  const settings=cfg();
+  settings.vibePool=Array.isArray(settings.vibePool)?settings.vibePool:[];
+  const pending=settings.vibePool.filter(p=>p&&typeof p.thumb==='string'&&/^data:image\//i.test(p.thumb));
+  if(!pending.length)return {migrated:0,remaining:0};
+  console.info('[拾帧] 开始把 '+pending.length+' 条 Vibe 预览图转存到酒馆图片目录（不影响 image/raw 编码数据）。');
+  let migrated=0;
+  for(const p of pending){
+   try{
+    const shrunk=await qlMakeThumbFromDataUrl(p.thumb);
+    p.thumb=await persistImageToTavern(shrunk,'vibe-'+String(p.id||Date.now()));
+    migrated++;
+   }catch(error){console.warn('[拾帧] Vibe 预览图转存失败，先保留原图。',p?.name,error);}
+  }
+  if(migrated){save();try{qlRenderVibeArea();}catch{}}
+  console.info('[拾帧] Vibe 预览图转存完成：'+migrated+'/'+pending.length+' 条。');
+  return {migrated,remaining:pending.length-migrated};
+ })();
+ return qlLegacyVibeThumbMigrationPromise;
 }
 
 async function runInlineImageTrigger(button,entry){
@@ -8878,6 +8906,7 @@ jQuery(()=>{
   init();
   migrateLegacyImageRecords().catch(error=>console.error('[拾帧] 旧图片缓存迁移失败',error));
   migrateLegacyPromptImages().catch(error=>console.error('[拾帧] 提示词预览图迁移失败',error));
+  migrateLegacyVibeThumbs().catch(error=>console.error('[拾帧] Vibe 预览图迁移失败',error));
  }
  observeStatusbarFrames();
  // 扩展启用时先扫描现有聊天；再观察酒馆正文重绘，避免事件时序导致 marker 一直以原文显示。
